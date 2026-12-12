@@ -1,0 +1,15 @@
+.entry start
+.text
+
+start:
+    MOV r0, 1
+    MOV r1, 5
+
+loop:
+    MUL r0, r0, 2
+    SUB r1, 1
+    CMP r1, 0
+    JG loop
+
+    PRINT r0
+    HALT

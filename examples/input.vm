@@ -1,0 +1,11 @@
+.text
+
+start:
+    PRINT 5
+    INPUT r0
+    MOV r1, 7
+    ADD r0, r1
+    STORE r0, [100]
+    LOAD r2, [100]
+    PRINT r2
+    HALT

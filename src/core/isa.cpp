@@ -1,0 +1,66 @@
+#include "core/isa.hpp"
+
+#include <algorithm>
+#include <stdexcept>
+#include <unordered_map>
+
+namespace vm {
+
+Opcode opcodeFromName(const std::string& input) {
+    std::string name = input;
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) {
+        return static_cast<char>(std::toupper(c));
+    });
+
+    static const std::unordered_map<std::string, Opcode> opcodes{
+        {"NOP", Opcode::Nop}, {"HALT", Opcode::Halt}, {"MOV", Opcode::Mov},
+        {"ADD", Opcode::Add}, {"SUB", Opcode::Sub}, {"MUL", Opcode::Mul},
+        {"DIV", Opcode::Div}, {"MOD", Opcode::Mod}, {"AND", Opcode::And},
+        {"OR", Opcode::Or}, {"XOR", Opcode::Xor}, {"NOT", Opcode::Not},
+        {"CMP", Opcode::Cmp}, {"JMP", Opcode::Jump}, {"JZ", Opcode::JumpIfZero},
+        {"JE", Opcode::JumpIfZero}, {"JNZ", Opcode::JumpIfNotZero}, {"JNE", Opcode::JumpIfNotZero},
+        {"JL", Opcode::JumpIfLess}, {"JLE", Opcode::JumpIfLessOrEqual},
+        {"JG", Opcode::JumpIfGreater}, {"JGE", Opcode::JumpIfGreaterOrEqual},
+        {"LOAD", Opcode::Load}, {"STORE", Opcode::Store}, {"INPUT", Opcode::Input},
+        {"PRINT", Opcode::Print}, {"PUSH", Opcode::Push}, {"POP", Opcode::Pop}
+    };
+    auto it = opcodes.find(name);
+    if (it == opcodes.end()) {
+        throw std::invalid_argument("unknown instruction: " + input);
+    }
+    return it->second;
+}
+
+std::string opcodeName(Opcode opcode) {
+    switch (opcode) {
+        case Opcode::Nop: return "NOP";
+        case Opcode::Halt: return "HALT";
+        case Opcode::Mov: return "MOV";
+        case Opcode::Add: return "ADD";
+        case Opcode::Sub: return "SUB";
+        case Opcode::Mul: return "MUL";
+        case Opcode::Div: return "DIV";
+        case Opcode::Mod: return "MOD";
+        case Opcode::And: return "AND";
+        case Opcode::Or: return "OR";
+        case Opcode::Xor: return "XOR";
+        case Opcode::Not: return "NOT";
+        case Opcode::Cmp: return "CMP";
+        case Opcode::Jump: return "JMP";
+        case Opcode::JumpIfZero: return "JZ";
+        case Opcode::JumpIfNotZero: return "JNZ";
+        case Opcode::JumpIfLess: return "JL";
+        case Opcode::JumpIfLessOrEqual: return "JLE";
+        case Opcode::JumpIfGreater: return "JG";
+        case Opcode::JumpIfGreaterOrEqual: return "JGE";
+        case Opcode::Load: return "LOAD";
+        case Opcode::Store: return "STORE";
+        case Opcode::Input: return "INPUT";
+        case Opcode::Print: return "PRINT";
+        case Opcode::Push: return "PUSH";
+        case Opcode::Pop: return "POP";
+    }
+    return "UNKNOWN";
+}
+
+}

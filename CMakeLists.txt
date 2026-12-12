@@ -1,0 +1,29 @@
+cmake_minimum_required(VERSION 3.15)
+project(CustomVM VERSION 1.0.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_library(vm_runtime STATIC
+    src/runtime/vm_state.cpp
+    src/runtime/stack.cpp
+)
+target_include_directories(vm_runtime PUBLIC src)
+
+add_library(vm_core STATIC
+    src/core/isa.cpp
+    src/core/loader.cpp
+    src/core/interpreter.cpp
+)
+target_link_libraries(vm_core PUBLIC vm_runtime)
+
+add_library(vm_tools STATIC
+    src/tools/tracer.cpp
+)
+target_link_libraries(vm_tools PUBLIC vm_core)
+
+add_executable(vm_exec src/main.cpp)
+target_link_libraries(vm_exec PRIVATE vm_core vm_tools)
+
+enable_testing()
+add_subdirectory(tests)
