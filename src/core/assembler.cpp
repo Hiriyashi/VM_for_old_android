@@ -38,6 +38,7 @@ void validateInstruction(const Instruction& instruction, const Program& program)
         case Opcode::Nop:
         case Opcode::Halt:
         case Opcode::Ret:
+        case Opcode::Leave:
             validCount = count == 0;
             break;
         case Opcode::Not:
@@ -53,6 +54,8 @@ void validateInstruction(const Instruction& instruction, const Program& program)
         case Opcode::JumpIfGreater:
         case Opcode::JumpIfGreaterOrEqual:
         case Opcode::Call:
+        case Opcode::CallIndirect:
+        case Opcode::Enter:
             validCount = count == 1;
             break;
         case Opcode::Mov:
@@ -83,8 +86,17 @@ void validateInstruction(const Instruction& instruction, const Program& program)
         case Opcode::Not:
         case Opcode::Input:
         case Opcode::Pop:
+        case Opcode::CallIndirect:
             if (!isRegister(instruction.operands[0])) {
-                throwAsmError(ErrorCode::InvalidOperandType, "expected destination register",
+                throwAsmError(ErrorCode::InvalidOperandType, "expected register operand",
+                              program, instruction.line, instruction.operands[0].column);
+            }
+            break;
+        case Opcode::Enter:
+            if (instruction.operands[0].type == Operand::Type::Immediate &&
+                instruction.operands[0].value < 0) {
+                throwAsmError(ErrorCode::InvalidFrameSize,
+                              "ENTER local count must be non-negative",
                               program, instruction.line, instruction.operands[0].column);
             }
             break;
@@ -135,12 +147,20 @@ void validateInstruction(const Instruction& instruction, const Program& program)
     }
 }
 
-void validateProgram(Program& program) {
+void validateProgram(Program& program, AssembleOptions options) {
     for (const auto& [label, address] : program.labels) {
         (void)address;
         if (program.symbols.count(label)) {
             throwAsmError(ErrorCode::DuplicateSymbol,
                           "label conflicts with constant: " + label, program, 0);
+        }
+    }
+    if (options.strict) {
+        for (const auto& fn : program.functions) {
+            if (!fn.closed) {
+                throwAsmError(ErrorCode::InvalidDirective,
+                              ".func '" + fn.name + "' missing matching .endfunc", program, 0);
+            }
         }
     }
     if (program.instructions.empty()) {
@@ -182,6 +202,19 @@ void validateProgram(Program& program) {
                     throwAsmError(ErrorCode::UnknownLabelOrSymbol,
                                   "unknown memory constant '" + operand.text + "'",
                                   program, instruction.line, operand.column);
+                } else if (options.strict) {
+                    const std::int64_t addr = program.symbols.at(operand.text);
+                    if (addr < 0 || static_cast<std::size_t>(addr) >= kMemorySize) {
+                        throwAsmError(ErrorCode::MemoryOutOfRange,
+                                      "static memory address out of range: " + std::to_string(addr),
+                                      program, instruction.line, operand.column);
+                    }
+                }
+            } else if (options.strict && operand.type == Operand::Type::Memory && operand.text.empty()) {
+                if (operand.value < 0 || static_cast<std::size_t>(operand.value) >= kMemorySize) {
+                    throwAsmError(ErrorCode::MemoryOutOfRange,
+                                  "static memory address out of range: " + std::to_string(operand.value),
+                                  program, instruction.line, operand.column);
                 }
             }
         }
@@ -200,15 +233,15 @@ void validateProgram(Program& program) {
 
 } // namespace
 
-Program Assembler::assembleFile(const std::string& path) {
+Program Assembler::assembleFile(const std::string& path, AssembleOptions options) {
     Program program = Loader::loadFromFile(path);
-    validateProgram(program);
+    validateProgram(program, options);
     return program;
 }
 
-Program Assembler::assembleText(const std::string& text) {
+Program Assembler::assembleText(const std::string& text, AssembleOptions options) {
     Program program = Loader::parseText(text);
-    validateProgram(program);
+    validateProgram(program, options);
     return program;
 }
 
