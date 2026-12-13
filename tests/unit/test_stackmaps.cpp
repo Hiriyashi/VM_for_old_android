@@ -49,12 +49,21 @@ int main() {
         }
     }
 
-    // 4. tests/programs/gc_loop.vm: refMask is non-zero after NEW
+    // 4. tests/programs/gc_loop.vm: every GC safepoint (NEW, GC, back edge) has a StackMapEntry
     {
         vm::Program prog = vm::Loader::loadFromFile(SOURCE_DIR "/tests/programs/gc_loop.vm");
         vm::Verifier::verifyOrThrow(prog);
+        const auto& maps = prog.getStackMaps();
         bool hasNonZeroRef = false;
-        for (const auto& [pc, entry] : prog.getStackMaps()) {
+        for (std::size_t pc = 0; pc < prog.instructions.size(); ++pc) {
+            const auto op = prog.instructions[pc].opcode;
+            if (op == vm::Opcode::New || op == vm::Opcode::NewArr ||
+                op == vm::Opcode::Gc || op == vm::Opcode::Call ||
+                op == vm::Opcode::CallIndirect) {
+                assert(maps.count(pc) == 1);
+            }
+        }
+        for (const auto& [pc, entry] : maps) {
             (void)pc;
             assert((entry.refMask & ~entry.liveRegisterMask) == 0);
             if (entry.refMask != 0) hasNonZeroRef = true;
