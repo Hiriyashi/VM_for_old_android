@@ -248,6 +248,7 @@ Program Loader::parseText(const std::string& text, const std::string& sourceFile
     std::size_t instructionIndex = 0;
     bool hasEntry = false;
     bool inFunc = false;
+    bool inClass = false;
 
     while (std::getline(lines, rawLine)) {
         ++lineNumber;
@@ -385,6 +386,65 @@ Program Loader::parseText(const std::string& text, const std::string& sourceFile
                                             sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
                 }
                 program.functions.back().localCount = static_cast<std::size_t>(count);
+            } else if (name == ".class") {
+                if (inClass) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective, "nested .class without .endclass",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                std::string clsName, kw, parentName;
+                directive >> clsName;
+                if (clsName.empty() || !isValidIdentifier(clsName)) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective, "invalid .class declaration",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                ClassMeta meta;
+                meta.id = static_cast<std::uint32_t>(program.classes.size());
+                meta.name = clsName;
+                if (directive >> kw) {
+                    if (kw == "extends" && (directive >> parentName)) {
+                        for (const auto& c : program.classes) {
+                            if (c.name == parentName) {
+                                meta.parentId = static_cast<std::int32_t>(c.id);
+                                break;
+                            }
+                        }
+                    } else {
+                        throw VmError(ErrorInfo{ErrorCode::InvalidDirective, "invalid .class extends clause",
+                                                sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                    }
+                }
+                program.classes.push_back(std::move(meta));
+                inClass = true;
+            } else if (name == ".field") {
+                if (!inClass || program.classes.empty()) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective, ".field outside .class",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                std::string fname, ftype;
+                if (!(directive >> fname)) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective, "invalid .field declaration",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                bool isRef = (directive >> ftype) && ftype == "ref";
+                FieldMeta fm{fname, program.classes.back().fields.size(), isRef};
+                program.classes.back().fields.push_back(std::move(fm));
+            } else if (name == ".method") {
+                if (!inClass || program.classes.empty()) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective, ".method outside .class",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                std::string mname, mlabel;
+                if (!(directive >> mname >> mlabel)) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective, "invalid .method declaration",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                program.classes.back().methods[mname] = mlabel;
+            } else if (name == ".endclass") {
+                if (!inClass) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective, ".endclass without .class",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                inClass = false;
             } else {
                 throw VmError(ErrorInfo{ErrorCode::InvalidDirective, "unknown directive '" + name + "'",
                                         sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});

@@ -39,6 +39,7 @@ void validateInstruction(const Instruction& instruction, const Program& program)
         case Opcode::Halt:
         case Opcode::Ret:
         case Opcode::Leave:
+        case Opcode::Gc:
             validCount = count == 0;
             break;
         case Opcode::Not:
@@ -62,7 +63,18 @@ void validateInstruction(const Instruction& instruction, const Program& program)
         case Opcode::Cmp:
         case Opcode::Load:
         case Opcode::Store:
+        case Opcode::New:
+        case Opcode::NewArr:
+        case Opcode::Len:
+        case Opcode::CheckCast:
             validCount = count == 2;
+            break;
+        case Opcode::GetF:
+        case Opcode::PutF:
+        case Opcode::AGet:
+        case Opcode::ASet:
+        case Opcode::InstanceOf:
+            validCount = count == 3;
             break;
         case Opcode::Add:
         case Opcode::Sub:
@@ -87,6 +99,12 @@ void validateInstruction(const Instruction& instruction, const Program& program)
         case Opcode::Input:
         case Opcode::Pop:
         case Opcode::CallIndirect:
+        case Opcode::New:
+        case Opcode::NewArr:
+        case Opcode::GetF:
+        case Opcode::AGet:
+        case Opcode::Len:
+        case Opcode::InstanceOf:
             if (!isRegister(instruction.operands[0])) {
                 throwAsmError(ErrorCode::InvalidOperandType, "expected register operand",
                               program, instruction.line, instruction.operands[0].column);
