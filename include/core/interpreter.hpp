@@ -2,6 +2,7 @@
 
 #include "core/loader.hpp"
 #include "core/trace_sink.hpp"
+#include "runtime/frame.hpp"
 #include "runtime/stack.hpp"
 #include "runtime/vm_state.hpp"
 
@@ -23,9 +24,12 @@ public:
     Interpreter(VmState& state, std::istream& input = std::cin, std::ostream& output = std::cout,
                 ITraceSink* tracer = nullptr);
     void run(Program& program);
+    [[nodiscard]] const FrameStack& frames() const noexcept { return frames_; }
+    [[nodiscard]] const Stack& dataStack() const noexcept { return stack_; }
 private:
     VmState& state_;
     Stack stack_;
+    FrameStack frames_;
     std::istream& input_;
     std::ostream& output_;
     ITraceSink* tracer_;
