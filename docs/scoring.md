@@ -7,5 +7,7 @@
 | Stage 2: Assembler (`--strict`, `.func`/`.endfunc`/`.local`) (+6 pts) | `include/core/assembler.hpp`, `src/core/assembler.cpp`, `src/core/loader.cpp` | `tests/unit/test_assembler.cpp` | `examples/functions.vm` | working (host verified; device PENDING) |
 | Stage 2: Disassembler (round-trip) (+2 pts) | `include/core/disassembler.hpp`, `src/core/disassembler.cpp` | `tests/unit/test_disassembler.cpp` | `examples/*.vm`, `tests/programs/*.vm` | working (host verified; device PENDING) |
 | Stage 2: Tracing (ring buffer, `WVM_TRACE=1`, dump on HALT/error) (+2 pts) | `include/tools/tracer.hpp`, `src/tools/tracer.cpp` | `tests/unit/test_tracer.cpp` | `vm_exec --trace examples/functions.vm` | working (host verified; device PENDING) |
-| Stage 3: Verifier, Debugger, Profiler (+40 pts) | — | — | — | not implemented |
+| Stage 3: Static Verifier (V1–V11, CFG, Stack Maps) (+20 pts) | `include/core/verifier.hpp`, `src/core/verifier.cpp` | `tests/unit/test_verifier.cpp`, `tests/programs/bad/*.vm` | `vm_exec --verify tests/programs/fib.vm` | working (host verified; device PENDING) |
+| Stage 3: Debugger (TTY & scripted, breakpoints, step/next/finish, inspect) (+10 pts) | `include/tools/debugger.hpp`, `src/tools/debugger.cpp` | `tests/unit/test_debugger.cpp`, `tests/debug-scripts/*.txt` | `vm_exec --debug-script tests/debug-scripts/fib_break.txt tests/programs/fib.vm` | working (host verified; device PENDING) |
+| Stage 3: Profiler (sampling & instrumentation, JSON) (+10 pts) | `include/tools/profiler.hpp`, `src/tools/profiler.cpp` | `tests/unit/test_profiler.cpp` | `vm_exec --profile=instrument tests/programs/fib.vm` | working (host verified; device PENDING) |
 | Stage 4: Heap, GC, Object Model (+50 pts) | — | — | — | not implemented |
