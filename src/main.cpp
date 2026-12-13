@@ -136,7 +136,18 @@ int main(int argc, char** argv) {
         std::uint64_t verifyNs = 0;
         if (verifyEnabled) {
             const auto verifyStart = std::chrono::steady_clock::now();
-            vm::Verifier::verifyOrThrow(program);
+            vm::VerifierResult vres = vm::Verifier::verify(program);
+            if (!vres.ok) {
+                throw vm::VmError(*vres.error);
+            }
+            for (const auto& w : vres.warnings) {
+                std::cerr << "warning: [" << w.code << "] " << w.message
+                          << " (file=" << program.sourceFile
+                          << ", pc=" << w.pc
+                          << ", line=" << w.line
+                          << ", col=" << w.column << ")\n";
+            }
+            program.stackMaps = std::move(vres.stackMaps);
             const auto verifyEnd = std::chrono::steady_clock::now();
             verifyNs = static_cast<std::uint64_t>(
                 std::chrono::duration_cast<std::chrono::nanoseconds>(verifyEnd - verifyStart).count());

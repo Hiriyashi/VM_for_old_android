@@ -263,8 +263,21 @@ VerifierResult Verifier::verify(const Program& program, ImportResolver importHoo
     // V10: unreachable code warning
     for (std::size_t pc = 0; pc < program.instructions.size(); ++pc) {
         if (!visited[pc]) {
+            std::string wCode = "W1002";
+            std::string wMsg = "unreachable instruction";
+            if (pc > 0 && program.instructions[pc - 1].opcode == Opcode::Halt) {
+                wCode = "W1001";
+                wMsg = "unreachable instruction after HALT";
+            } else if (pc > 0 && program.instructions[pc - 1].opcode == Opcode::Jump) {
+                wCode = "W1002";
+                wMsg = "unreachable instruction after JMP";
+            }
             result.warnings.push_back(VerifierWarning{
-                pc, program.instructions[pc].line, "unreachable instruction"});
+                std::move(wCode),
+                pc,
+                program.instructions[pc].line,
+                program.instructions[pc].column,
+                std::move(wMsg)});
         }
     }
 
