@@ -1,0 +1,5 @@
+.entry start
+start:
+    MOV r0, LATE_CONST
+    HALT
+.word LATE_CONST 42

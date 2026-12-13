@@ -1,0 +1,3 @@
+.entry nonexistent
+start:
+    HALT
