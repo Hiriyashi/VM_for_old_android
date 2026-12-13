@@ -1,0 +1,7 @@
+# Break at fib, inspect registers and frames, then continue
+break fib
+continue
+info regs
+info frames
+delete 1
+continue
