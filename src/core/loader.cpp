@@ -16,6 +16,23 @@ std::string trim(std::string text) {
     return text;
 }
 
+std::int64_t parseInteger(const std::string& text) {
+    std::size_t signLength = (!text.empty() && (text[0] == '-' || text[0] == '+')) ? 1 : 0;
+    if (text.compare(signLength, 2, "0o") == 0 || text.compare(signLength, 2, "0O") == 0 ||
+        text.compare(signLength, 2, "0b") == 0 || text.compare(signLength, 2, "0B") == 0) {
+        const int base = (text[signLength + 1] == 'o' || text[signLength + 1] == 'O') ? 8 : 2;
+        std::string digits = text.substr(0, signLength) + text.substr(signLength + 2);
+        std::size_t parsed = 0;
+        std::int64_t value = std::stoll(digits, &parsed, base);
+        if (parsed != digits.size()) throw std::invalid_argument("invalid integer");
+        return value;
+    }
+    std::size_t parsed = 0;
+    std::int64_t value = std::stoll(text, &parsed, 0);
+    if (parsed != text.size()) throw std::invalid_argument("invalid integer");
+    return value;
+}
+
 std::vector<std::string> splitOperands(const std::string& text) {
     std::vector<std::string> result;
     std::string current;
@@ -39,14 +56,12 @@ Operand parseOperand(const std::string& raw) {
     if (text.size() >= 2 && text.front() == '[' && text.back() == ']') {
         operand.type = Operand::Type::Memory;
         text = text.substr(1, text.size() - 2);
-        if (!text.empty() && text[0] == 'r') {
-            operand.type = Operand::Type::Register;
-            operand.value = std::stoll(text.substr(1));
+        if (!text.empty() && (text[0] == 'r' || text[0] == 'R')) {
+            operand.text = text;
         } else {
             try {
-                operand.value = std::stoll(text, nullptr, 0);
+                operand.value = parseInteger(text);
             } catch (...) {
-                operand.type = Operand::Type::Symbol;
                 operand.text = text;
             }
         }
@@ -54,12 +69,15 @@ Operand parseOperand(const std::string& raw) {
     }
     if (!text.empty() && (text[0] == 'r' || text[0] == 'R')) {
         operand.type = Operand::Type::Register;
-        operand.value = std::stoll(text.substr(1));
+        std::string index = text.substr(1);
+        std::size_t parsed = 0;
+        operand.value = std::stoll(index, &parsed);
+        if (parsed != index.size()) throw std::invalid_argument("invalid register operand: " + text);
         return operand;
     }
     try {
+        operand.value = parseInteger(text);
         operand.type = Operand::Type::Immediate;
-        operand.value = std::stoll(text, nullptr, 0);
         return operand;
     } catch (...) {
         operand.type = Operand::Type::Label;
@@ -103,14 +121,33 @@ Program Loader::parseText(const std::string& text) {
             if (name == ".text") continue;
             if (name == ".word" || name == ".constant") {
                 std::string symbol;
-                std::int64_t value;
-                directive >> symbol >> value;
+                std::string valueText;
+                directive >> symbol >> valueText;
                 if (symbol.empty()) throw std::runtime_error("missing symbol at line " + std::to_string(lineNumber));
                 if (symbol.back() == ':') symbol.pop_back();
-                program.symbols[symbol] = value;
+                std::string extra;
+                if (valueText.empty() || (directive >> extra)) {
+                    throw std::runtime_error("invalid constant declaration at line " +
+                                             std::to_string(lineNumber));
+                }
+                std::int64_t value;
+                try {
+                    value = parseInteger(valueText);
+                } catch (const std::exception&) {
+                    throw std::runtime_error("invalid constant value at line " +
+                                             std::to_string(lineNumber));
+                }
+                if (!program.symbols.emplace(symbol, value).second) {
+                    throw std::runtime_error("duplicate symbol '" + symbol + "' at line " +
+                                             std::to_string(lineNumber));
+                }
             } else if (name == ".entry") {
                 std::string label;
-                directive >> label;
+                std::string extra;
+                if (!(directive >> label) || (directive >> extra)) {
+                    throw std::runtime_error("invalid entry declaration at line " +
+                                             std::to_string(lineNumber));
+                }
                 program.entryLabel = label;
             } else {
                 throw std::runtime_error("unknown directive '" + name + "' at line " + std::to_string(lineNumber));

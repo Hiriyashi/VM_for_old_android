@@ -1,4 +1,4 @@
-# Stage 1 ISA
+# CustomVM ISA
 
 CustomVM is a 16-register, 64-bit integer VM.
 
@@ -21,6 +21,20 @@ Registers are `r0` through `r15`. Memory contains 4096 signed 64-bit cells, inde
 | `INPUT rd` | Read one signed integer |
 | `PRINT value` | Print a signed integer |
 | `PUSH value`, `POP rd` | Runtime stack operations |
+| `CALL label` | Push the next instruction address on the call stack and jump |
+| `RET` | Return to the address saved by the most recent `CALL` |
 | `HALT` | Stop execution |
 
 Division and modulo require a nonzero divisor. Out-of-range registers and memory addresses, unknown labels, and invalid input are reported as VM errors.
+
+`CALL`/`RET` use a call stack separate from the data stack used by `PUSH`/`POP`.
+A `RET` without a matching `CALL` is an error. Functions use ordinary labels
+and return values through registers (for example, `r0`); there are no automatic
+local-variable frames or calling-convention restrictions yet.
+
+`vm_exec --trace program.vm` prints each instruction before execution, with its
+program counter, source line, all register values, and comparison flags.
+`vm_exec --assemble input.asm [output.asm]` validates and emits canonical
+assembly. `vm_exec --disassemble program.vm` emits the same canonical listing.
+The loader's source assembly is the current program representation; binary
+bytecode encoding is not implemented.

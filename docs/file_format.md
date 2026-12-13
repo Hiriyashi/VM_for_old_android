@@ -28,4 +28,34 @@ Rules:
 - `.entry label` selects the first instruction to execute.
 - Without `.entry`, execution starts at the first instruction.
 
-The loader validates instruction names and operands. It resolves labels before execution.
+The loader parses the source and reports unknown instruction names. The
+assembler pass used by the executable validates operand counts, register and
+memory operands, constants, entry points, and control-flow labels before
+execution; runtime checks remain in place for dynamic conditions such as
+computed memory addresses and division by zero.
+
+## Functions and tooling
+
+Functions are labels called with `CALL` and exited with `RET`. The return
+address stack is independent of the data stack used by `PUSH` and `POP`.
+Arguments and return values are passed in registers by convention.
+
+For example:
+
+```text
+.entry start
+start:
+    MOV r0, 21
+    CALL double
+    PRINT r0
+    HALT
+double:
+    MUL r0, 2
+    RET
+```
+
+`vm_exec --assemble source.asm [output.asm]` parses and validates assembly,
+then emits a normalized textual listing. `vm_exec --disassemble program.vm`
+prints that listing from the parsed instruction representation. These tools
+currently work with textual assembly; the VM does not yet have a binary
+bytecode file format.
