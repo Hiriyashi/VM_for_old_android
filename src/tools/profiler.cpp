@@ -126,7 +126,7 @@ std::string Profiler::formatSummary() const {
             << " samples=" << fp.sampleHits
             << " self_ns=" << fp.selfNs << '\n';
     }
-    return out;
+    return out.str();
 }
 
 std::string Profiler::formatJson() const {
@@ -151,7 +151,7 @@ std::string Profiler::formatJson() const {
         out << '\n';
     }
     out << "  ]\n}\n";
-    return out;
+    return out.str();
 }
 
 } // namespace vm
