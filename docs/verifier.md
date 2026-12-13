@@ -13,5 +13,5 @@ Exposed via `--verify` and `vm::Verifier::verify(const Program&)`.
 - **V7**: CFG analysis ensures no `RET` without a matching `CALL` on any reachable path.
 - **V8**: CFG analysis ensures no `LEAVE` without a matching `ENTER` on any reachable path, and no unclosed frame at `HALT`.
 - **V9**: Stack maps (`StackMapTable`) are computed at every `CALL`/`CALLI` and backward branch, recording `liveRegisterMask` and `isBackEdge`, and stored in `Program::stackMaps`.
-- **V10**: Unreachable instructions (e.g. after `HALT` or `JMP`) emit `VerifierWarning` without failing verification.
+- **V10**: Unreachable instructions (after `HALT` -> `W1001`, after `JMP` / dead block -> `W1002`) emit `warning: [W100x] ...` to `stderr` without failing verification (exit 0).
 - **V11**: `ImportResolver` hook is present for future module linking.
