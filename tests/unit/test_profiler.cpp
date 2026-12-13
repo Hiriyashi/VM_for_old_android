@@ -30,7 +30,7 @@ int main() {
     // 2. Disabled profiler (nullptr) overhead within 20% tolerance
     {
         vm::Program prog = vm::Assembler::assembleFile(SOURCE_DIR "/examples/loop.vm");
-        constexpr int kRuns = 200;
+        constexpr int kRuns = 2000;
         auto runBatch = [&]() {
             const auto t0 = std::chrono::steady_clock::now();
             for (int i = 0; i < kRuns; ++i) {
@@ -45,7 +45,7 @@ int main() {
         };
         const auto baseNs = runBatch();
         const auto offNs = runBatch();
-        if (baseNs < 1'000'000) {
+        if (baseNs < 5'000'000) {
             std::cout << "SKIP overhead check: timer resolution too coarse\n";
         } else {
             const double diff = static_cast<double>(offNs > baseNs ? offNs - baseNs : baseNs - offNs);
