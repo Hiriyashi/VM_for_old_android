@@ -92,7 +92,8 @@ int main(int argc, char** argv) {
             for (const auto& e : entries) {
                 std::cout << "pc=" << e.pc
                           << " liveMask=0x" << std::hex << e.liveRegisterMask << std::dec
-                          << " isBackEdge=" << (e.isBackEdge ? "true" : "false") << '\n';
+                          << " isBackEdge=" << (e.isBackEdge ? "true" : "false")
+                          << " refMask=0x" << std::hex << e.refMask << std::dec << '\n';
             }
             return 0;
         } catch (const std::exception& error) {
