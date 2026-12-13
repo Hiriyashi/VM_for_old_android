@@ -64,17 +64,21 @@ int main() {
         assert(!res.error->file.empty());
     }
 
-    // 3. Unreachable code produces warning (not error)
+    // 3. Unreachable code produces warning (not error) with W1001/W1002
     {
         vm::Program p1 = vm::Loader::loadFromFile(SOURCE_DIR "/tests/programs/bad/unreachable_after_halt.vm");
         vm::VerifierResult r1 = vm::Verifier::verify(p1);
         assert(r1.ok);
         assert(!r1.warnings.empty());
+        assert(r1.warnings[0].code == "W1001");
+        assert(r1.warnings[0].line == 3);
 
         vm::Program p2 = vm::Loader::loadFromFile(SOURCE_DIR "/tests/programs/bad/dead_code_after_jmp.vm");
         vm::VerifierResult r2 = vm::Verifier::verify(p2);
         assert(r2.ok);
         assert(!r2.warnings.empty());
+        assert(r2.warnings[0].code == "W1002");
+        assert(r2.warnings[0].line == 4);
     }
 
     return 0;
