@@ -15,3 +15,11 @@ Exposed via `--verify` and `vm::Verifier::verify(const Program&)`.
 - **V9**: Stack maps (`StackMapTable`) are computed at every `CALL`/`CALLI` and backward branch, recording `liveRegisterMask` and `isBackEdge`, and stored in `Program::stackMaps`.
 - **V10**: Unreachable instructions (after `HALT` -> `W1001`, after `JMP` / dead block -> `W1002`) emit `warning: [W100x] ...` to `stderr` without failing verification (exit 0).
 - **V11**: `ImportResolver` hook is present for future module linking.
+
+## Stack Map Dump
+
+Run `./build/vm_exec --dump-stack-maps <program.vm>` to print verified safepoints:
+
+```text
+pc=<pc> liveMask=0x<hex> isBackEdge=<true|false>
+```
