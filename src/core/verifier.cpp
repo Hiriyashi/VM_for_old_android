@@ -295,7 +295,8 @@ VerifierResult Verifier::verify(const Program& program, ImportResolver importHoo
         }
 
         if (inst.opcode == Opcode::Call || inst.opcode == Opcode::CallIndirect ||
-            inst.opcode == Opcode::Gc) {
+            inst.opcode == Opcode::Gc || inst.opcode == Opcode::New ||
+            inst.opcode == Opcode::NewArr) {
             result.stackMaps[st.pc] = StackMapEntry{st.pc, liveMask, liveMask & refBits, false};
         }
 

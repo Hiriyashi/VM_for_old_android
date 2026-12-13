@@ -32,6 +32,10 @@ int main() {
     {
         vm::Program prog = vm::Assembler::assembleFile(SOURCE_DIR "/tests/programs/gc_loop.vm");
         vm::Verifier::verifyOrThrow(prog);
+        // Verify GC safepoint pc=6 (GC opcode) is recorded in stackMaps
+        assert(prog.getStackMaps().count(6) == 1);
+        assert((prog.getStackMaps().at(6).refMask & 0x1) != 0);
+
         vm::VmState state;
         std::ostringstream out;
         vm::Interpreter vm(state, std::cin, out);
