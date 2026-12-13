@@ -8,6 +8,9 @@ add_library(vm_runtime STATIC
     src/runtime/vm_state.cpp
     src/runtime/stack.cpp
     src/runtime/frame.cpp
+    src/runtime/heap.cpp
+    src/runtime/object_model.cpp
+    src/runtime/gc.cpp
 )
 target_include_directories(vm_runtime PUBLIC include)
 

@@ -44,6 +44,16 @@ All VM errors throw `vm::VmError` (derived from `std::runtime_error`) carrying `
 | `E3009` | `InstructionLimitExceeded` | Execution exceeded maximum step limit (`10,000,000`) |
 | `E3010` | `LeaveWithoutEnter` | `LEAVE` executed with no active frame |
 
+## E4xxx — Heap, Object Model, and GC Errors
+
+| Code | Name | Description |
+|---|---|---|
+| `E4001` | `OutOfMemory` | Heap arena exhausted |
+| `E4002` | `NullReference` | Null or freed object reference dereference |
+| `E4003` | `IndexOutOfBounds` | Array or field index outside valid bounds |
+| `E4004` | `ClassCast` | Invalid `CHECKCAST` or unknown class id |
+| `E4005` | `MissingStackMap` | GC triggered at a PC without a verified `StackMapEntry` |
+
 ## W1xxx — Verifier Warnings
 
 | Code | Name | Description |

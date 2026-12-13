@@ -43,7 +43,14 @@ enum class ErrorCode {
     StackOverflow = 3007,
     ReturnWithoutCall = 3008,
     InstructionLimitExceeded = 3009,
-    LeaveWithoutEnter = 3010
+    LeaveWithoutEnter = 3010,
+
+    // Heap / Object Model / GC (E4xxx)
+    OutOfMemory = 4001,
+    NullReference = 4002,
+    IndexOutOfBounds = 4003,
+    ClassCast = 4004,
+    MissingStackMap = 4005
 };
 
 struct ErrorInfo {

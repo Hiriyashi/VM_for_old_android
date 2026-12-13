@@ -58,6 +58,7 @@ VerifierResult Verifier::verify(const Program& program, ImportResolver importHoo
             case Opcode::Halt:
             case Opcode::Ret:
             case Opcode::Leave:
+            case Opcode::Gc:
                 validCount = count == 0;
                 break;
             case Opcode::Not:
@@ -81,7 +82,18 @@ VerifierResult Verifier::verify(const Program& program, ImportResolver importHoo
             case Opcode::Cmp:
             case Opcode::Load:
             case Opcode::Store:
+            case Opcode::New:
+            case Opcode::NewArr:
+            case Opcode::Len:
+            case Opcode::CheckCast:
                 validCount = count == 2;
+                break;
+            case Opcode::GetF:
+            case Opcode::PutF:
+            case Opcode::AGet:
+            case Opcode::ASet:
+            case Opcode::InstanceOf:
+                validCount = count == 3;
                 break;
             case Opcode::Add:
             case Opcode::Sub:
@@ -192,7 +204,8 @@ VerifierResult Verifier::verify(const Program& program, ImportResolver importHoo
         }
     }
 
-    std::uint16_t liveMask = 0;
+    std::uint64_t liveMask = 0;
+    std::uint64_t refBits = 0;
     while (!worklist.empty()) {
         CfgState st = worklist.front();
         worklist.pop();
@@ -212,7 +225,46 @@ VerifierResult Verifier::verify(const Program& program, ImportResolver importHoo
         for (const Operand& op : inst.operands) {
             if (op.type == Operand::Type::Register && op.value >= 0 &&
                 static_cast<std::size_t>(op.value) < kRegisterCount) {
-                liveMask |= static_cast<std::uint16_t>(1u << static_cast<unsigned>(op.value));
+                liveMask |= (1ULL << static_cast<unsigned>(op.value));
+            }
+        }
+        // Conservative reference tracking: NEW/NEWARR/GETF/AGET/LOAD/POP mark dst as potential ref;
+        // arithmetic/bitwise/CMP/LEN/INSTANCEOF mark dst as integer.
+        if (!inst.operands.empty() && isRegister(inst.operands[0])) {
+            const std::uint64_t dstBit = (1ULL << static_cast<unsigned>(inst.operands[0].value));
+            switch (inst.opcode) {
+                case Opcode::New:
+                case Opcode::NewArr:
+                case Opcode::GetF:
+                case Opcode::AGet:
+                case Opcode::Load:
+                case Opcode::Pop:
+                    refBits |= dstBit;
+                    break;
+                case Opcode::Mov:
+                    if (inst.operands.size() > 1 && isRegister(inst.operands[1]) &&
+                        (refBits & (1ULL << static_cast<unsigned>(inst.operands[1].value))) != 0) {
+                        refBits |= dstBit;
+                    } else {
+                        refBits &= ~dstBit;
+                    }
+                    break;
+                case Opcode::Add:
+                case Opcode::Sub:
+                case Opcode::Mul:
+                case Opcode::Div:
+                case Opcode::Mod:
+                case Opcode::And:
+                case Opcode::Or:
+                case Opcode::Xor:
+                case Opcode::Not:
+                case Opcode::Input:
+                case Opcode::Len:
+                case Opcode::InstanceOf:
+                    refBits &= ~dstBit;
+                    break;
+                default:
+                    break;
             }
         }
 
@@ -242,14 +294,15 @@ VerifierResult Verifier::verify(const Program& program, ImportResolver importHoo
             --nextFrame;
         }
 
-        if (inst.opcode == Opcode::Call || inst.opcode == Opcode::CallIndirect) {
-            result.stackMaps[st.pc] = StackMapEntry{st.pc, liveMask, false};
+        if (inst.opcode == Opcode::Call || inst.opcode == Opcode::CallIndirect ||
+            inst.opcode == Opcode::Gc) {
+            result.stackMaps[st.pc] = StackMapEntry{st.pc, liveMask, liveMask & refBits, false};
         }
 
         if (isBranchOpcode(inst.opcode)) {
             const std::size_t targetPc = program.labels.at(inst.operands[0].text);
             if (targetPc <= st.pc) {
-                result.stackMaps[st.pc] = StackMapEntry{st.pc, liveMask, true};
+                result.stackMaps[st.pc] = StackMapEntry{st.pc, liveMask, liveMask & refBits, true};
             }
             worklist.push({targetPc, st.callDepth, nextFrame});
             if (inst.opcode != Opcode::Jump && st.pc + 1 < program.instructions.size()) {

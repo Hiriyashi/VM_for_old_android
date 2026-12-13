@@ -1,0 +1,19 @@
+.class Animal
+    .field age
+.endclass
+
+.class Dog extends Animal
+    .field breed
+.endclass
+
+.entry main
+.text
+main:
+    NEW r0, 1
+    PUTF r0, 0, 5
+    INSTANCEOF r1, r0, 0
+    PRINT r1
+    CHECKCAST r0, 0
+    GETF r2, r0, 0
+    PRINT r2
+    HALT

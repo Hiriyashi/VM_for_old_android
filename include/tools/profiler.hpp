@@ -36,6 +36,7 @@ public:
     void onCall(std::size_t targetPc, const std::string& label) override;
     void onReturn() override;
     void onStep(std::size_t pc) override;
+    void onGcPause(std::uint64_t ns) override { gcPauseNs_ += ns; }
     void onHalt() override;
 
     [[nodiscard]] std::vector<FunctionProfile> results() const;

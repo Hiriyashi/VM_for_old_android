@@ -92,7 +92,8 @@ int main(int argc, char** argv) {
             for (const auto& e : entries) {
                 std::cout << "pc=" << e.pc
                           << " liveMask=0x" << std::hex << e.liveRegisterMask << std::dec
-                          << " isBackEdge=" << (e.isBackEdge ? "true" : "false") << '\n';
+                          << " isBackEdge=" << (e.isBackEdge ? "true" : "false")
+                          << " refMask=0x" << std::hex << e.refMask << std::dec << '\n';
             }
             return 0;
         } catch (const std::exception& error) {
@@ -107,6 +108,11 @@ int main(int argc, char** argv) {
     std::string debugScriptPath;
     bool profileEnabled = false;
     bool profileDeterministic = false;
+    bool heapStatsEnabled = false;
+    bool noAutoGc = (std::getenv("WVM_NO_AUTO_GC") != nullptr &&
+                     std::string(std::getenv("WVM_NO_AUTO_GC")) == "1");
+    std::optional<std::int64_t> gcAtPc;
+    std::optional<std::size_t> gcAfter;
     vm::Profiler::Mode profileMode = vm::Profiler::Mode::Sampling;
     std::string profileOutPath;
     const char* programPath = nullptr;
@@ -136,6 +142,16 @@ int main(int argc, char** argv) {
             profileMode = vm::Profiler::Mode::Instrumentation;
         } else if (arg == "--profile-deterministic") {
             profileDeterministic = true;
+        } else if (arg == "--heap-stats") {
+            heapStatsEnabled = true;
+        } else if (arg == "--no-auto-gc") {
+            noAutoGc = true;
+        } else if (arg == "--gc-at-pc") {
+            if (i + 1 >= argc) { printUsage(); return 1; }
+            gcAtPc = std::stoll(argv[++i]);
+        } else if (arg == "--gc-after") {
+            if (i + 1 >= argc) { printUsage(); return 1; }
+            gcAfter = std::stoull(argv[++i]);
         } else if (arg == "--profile-out") {
             if (i + 1 >= argc) {
                 printUsage();
@@ -218,7 +234,24 @@ int main(int argc, char** argv) {
                                     traceEnabled ? &tracer : nullptr,
                                     debugger.get(),
                                     profiler.get());
+        interpreter.setGcAtPc(gcAtPc);
+        interpreter.setGcAfterSteps(gcAfter);
+        interpreter.setAutoGc(!noAutoGc);
+        if ((gcAtPc.has_value() || gcAfter.has_value()) && program.stackMaps.empty()) {
+            vm::Verifier::verifyOrThrow(program);
+        }
         interpreter.run(program);
+
+        if (heapStatsEnabled) {
+            const auto hs = interpreter.heap().stats();
+            const auto gs = interpreter.gc().stats();
+            std::cout << "heap_used=" << hs.usedBytes
+                      << " heap_free=" << hs.freeBytes
+                      << " heap_peak=" << hs.peakBytes
+                      << " heap_objects=" << hs.objectCount
+                      << " gc_collections=" << gs.collections
+                      << " gc_reclaimed=" << gs.reclaimedObjects << '\n';
+        }
 
         if (profiler) {
             if (!profileOutPath.empty()) {
