@@ -11,6 +11,7 @@ Registers are `r0` through `r15`. Memory contains 4096 signed 64-bit cells, inde
 | `ADD/SUB/MUL/DIV/MOD rd, rs, value` | Store the binary operation result in `rd` |
 | `ADD/SUB/MUL/DIV/MOD rd, value` | Apply the operation to `rd` |
 | `AND/OR/XOR rd, rs, value` | Integer bitwise operations |
+| `AND/OR/XOR rd, value` | Apply bitwise operation to `rd` |
 | `NOT rd` | Integer bitwise negation |
 | `CMP a, b` | Set zero and negative comparison flags |
 | `JMP label` | Unconditional jump |
