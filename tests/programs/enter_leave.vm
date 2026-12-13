@@ -1,0 +1,19 @@
+.entry main
+.text
+
+main:
+    PUSH 777
+    MOV r0, 10
+    ENTER 2
+    CALL inner
+    POP r1
+    PRINT r0
+    PRINT r1
+    LEAVE
+    HALT
+
+inner:
+    ENTER 3
+    ADD r0, 5
+    LEAVE
+    RET

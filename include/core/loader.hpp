@@ -11,10 +11,19 @@
 
 namespace vm {
 
+struct FunctionMeta {
+    std::string name;
+    std::size_t startPc = 0;
+    std::size_t endPc = 0;
+    std::size_t localCount = 0;
+    bool closed = false;
+};
+
 struct Program {
     std::vector<Instruction> instructions;
     std::unordered_map<std::string, std::size_t> labels;
     std::unordered_map<std::string, std::int64_t> symbols;
+    std::vector<FunctionMeta> functions;
     std::size_t entry = 0;
     std::string entryLabel;
     std::string sourceFile;

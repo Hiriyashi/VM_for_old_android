@@ -28,6 +28,7 @@ enum class ErrorCode {
     RegisterOutOfRange = 2003,
     UnknownLabelOrSymbol = 2004,
     EmptyProgram = 2005,
+    InvalidFrameSize = 2006,
 
     // Runtime / Interpreter (E3xxx)
     PcOutOfRange = 3001,
@@ -38,7 +39,8 @@ enum class ErrorCode {
     StackUnderflow = 3006,
     StackOverflow = 3007,
     ReturnWithoutCall = 3008,
-    InstructionLimitExceeded = 3009
+    InstructionLimitExceeded = 3009,
+    LeaveWithoutEnter = 3010
 };
 
 struct ErrorInfo {

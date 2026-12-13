@@ -1,0 +1,28 @@
+.entry main
+.text
+
+main:
+    MOV r0, 5
+    CALL func_a
+    PRINT r0
+    HALT
+
+func_a:
+    ENTER 1
+    ADD r0, 3
+    CALL func_b
+    LEAVE
+    RET
+
+func_b:
+    ENTER 1
+    MUL r0, 2
+    CALL func_c
+    LEAVE
+    RET
+
+func_c:
+    ENTER 1
+    SUB r0, 1
+    LEAVE
+    RET

@@ -247,6 +247,7 @@ Program Loader::parseText(const std::string& text, const std::string& sourceFile
     std::size_t lineNumber = 0;
     std::size_t instructionIndex = 0;
     bool hasEntry = false;
+    bool inFunc = false;
 
     while (std::getline(lines, rawLine)) {
         ++lineNumber;
@@ -324,6 +325,65 @@ Program Loader::parseText(const std::string& text, const std::string& sourceFile
                 }
                 program.entryLabel = label;
                 hasEntry = true;
+            } else if (name == ".func") {
+                if (inFunc) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective,
+                                            "nested .func without .endfunc",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                std::string funcName;
+                std::string extra;
+                if (!(directive >> funcName) || (directive >> extra)) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective, "invalid .func declaration",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                if (!isValidIdentifier(funcName) || isRegisterToken(funcName)) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidLabel,
+                                            "invalid function name '" + funcName + "'",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                if (program.labels.count(funcName)) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidLabel,
+                                            "duplicate label '" + funcName + "'",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                program.labels[funcName] = instructionIndex;
+                program.functions.push_back(FunctionMeta{funcName, instructionIndex, instructionIndex, 0, false});
+                inFunc = true;
+            } else if (name == ".endfunc") {
+                std::string extra;
+                if (directive >> extra) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective,
+                                            "unexpected tokens after .endfunc",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                if (!inFunc || program.functions.empty()) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective,
+                                            ".endfunc without matching .func",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                program.functions.back().endPc = instructionIndex;
+                program.functions.back().closed = true;
+                inFunc = false;
+            } else if (name == ".local") {
+                std::string countText;
+                std::string extra;
+                if (!(directive >> countText) || (directive >> extra)) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective, "invalid .local declaration",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                if (!inFunc || program.functions.empty()) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective,
+                                            ".local must appear inside .func/.endfunc",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                std::int64_t count = parseInteger(countText, sourceFile, lineNumber, currentCol);
+                if (count < 0) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidFrameSize,
+                                            ".local count must be non-negative",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                program.functions.back().localCount = static_cast<std::size_t>(count);
             } else {
                 throw VmError(ErrorInfo{ErrorCode::InvalidDirective, "unknown directive '" + name + "'",
                                         sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});

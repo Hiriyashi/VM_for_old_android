@@ -1,0 +1,19 @@
+# CustomVM Architecture
+
+## Layers
+
+- **`runtime/`** (`vm_runtime`): passive VM state (`VmState`), data stack (`Stack`), and explicit activation frames (`FrameStack`). Depends only on `core/error.hpp` for structured error throwing.
+- **`core/`** (`vm_core`): active execution and translation (`isa`, `loader`, `assembler`, `disassembler`, `interpreter`, `error`, `trace_sink`). Depends on `vm_runtime`.
+- **`tools/`** (`vm_tools`): developer/inspection tools (`Tracer` implementing `ITraceSink`). Depends on `vm_core` and `vm_runtime`.
+
+## Dependency Edges
+
+```
+  vm_exec (src/main.cpp)
+     ├──> vm_tools (Tracer)
+     │       └──> vm_core (ITraceSink, Disassembler)
+     └──> vm_core (Loader, Assembler, Interpreter)
+             └──> vm_runtime (VmState, Stack, FrameStack)
+```
+
+`Interpreter` communicates with `Tracer` solely through `vm::ITraceSink` (`include/core/trace_sink.hpp`), keeping `vm_core` decoupled from `vm_tools`.

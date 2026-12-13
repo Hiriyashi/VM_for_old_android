@@ -170,6 +170,7 @@ void Interpreter::run(Program& program) {
     steps_ = 0;
     callStack_.clear();
     stack_.clear();
+    frames_.clear();
     state_.halted = false;
     state_.pc = 0;
     state_.symbols = program.symbols;
@@ -230,6 +231,7 @@ void Interpreter::run(Program& program) {
                     break;
                 case Opcode::Halt:
                     state_.halted = true;
+                    if (tracer_) tracer_->onHalt();
                     break;
                 case Opcode::Mov: {
                     expect(instruction, 2);
@@ -370,6 +372,26 @@ void Interpreter::run(Program& program) {
                     state_.pc = static_cast<std::int64_t>(it->second);
                     break;
                 }
+                case Opcode::CallIndirect: {
+                    expect(instruction, 1);
+                    const std::size_t regIdx = registerIndex(instruction.operands[0]);
+                    const std::int64_t targetPc = state_.r(regIdx);
+                    if (targetPc < 0 ||
+                        static_cast<std::size_t>(targetPc) >= program.instructions.size()) {
+                        throw VmError(ErrorCode::PcOutOfRange,
+                                      "CALLI target PC out of range: " + std::to_string(targetPc));
+                    }
+                    if (callStack_.size() >= kMaxCallDepth) {
+                        throw VmError(ErrorCode::StackOverflow, "call stack overflow");
+                    }
+                    std::string targetLabel = findEnclosingLabel(program, static_cast<std::size_t>(targetPc));
+                    if (targetLabel.empty()) {
+                        targetLabel = "pc:" + std::to_string(targetPc);
+                    }
+                    callStack_.push_back(CallFrame{state_.pc, targetLabel});
+                    state_.pc = targetPc;
+                    break;
+                }
                 case Opcode::Ret:
                     expect(instruction, 0);
                     if (callStack_.empty()) {
@@ -377,6 +399,20 @@ void Interpreter::run(Program& program) {
                     }
                     state_.pc = callStack_.back().returnPc;
                     callStack_.pop_back();
+                    break;
+                case Opcode::Enter: {
+                    expect(instruction, 1);
+                    const std::int64_t localCount = value(instruction.operands[0], program);
+                    if (localCount < 0 || static_cast<std::size_t>(localCount) > FrameStack::kMaxLocals) {
+                        throw VmError(ErrorCode::InvalidFrameSize,
+                                      "invalid frame local count: " + std::to_string(localCount));
+                    }
+                    frames_.enter(instructionPc, currentFunc, static_cast<std::size_t>(localCount));
+                    break;
+                }
+                case Opcode::Leave:
+                    expect(instruction, 0);
+                    frames_.leave();
                     break;
                 case Opcode::Pop: {
                     expect(instruction, 1);
@@ -392,9 +428,11 @@ void Interpreter::run(Program& program) {
             if (!info.pc.has_value()) info.pc = instructionPc;
             if (info.function.empty()) info.function = currentFunc;
             if (info.callStack.empty()) info.callStack = buildCallStackNames(program, instructionPc);
-            throw VmError(std::move(info));
+            VmError enriched(std::move(info));
+            if (tracer_) tracer_->onError(enriched.what());
+            throw enriched;
         } catch (const std::exception& error) {
-            throw VmError(ErrorInfo{
+            VmError enriched(ErrorInfo{
                 ErrorCode::Unknown,
                 error.what(),
                 program.sourceFile,
@@ -404,6 +442,8 @@ void Interpreter::run(Program& program) {
                 currentFunc,
                 buildCallStackNames(program, instructionPc)
             });
+            if (tracer_) tracer_->onError(enriched.what());
+            throw enriched;
         }
     }
 }

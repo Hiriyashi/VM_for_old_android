@@ -17,7 +17,8 @@ enum class Opcode {
     Load, Store,
     Input, Print,
     Push, Pop,
-    Call, Ret
+    Call, CallIndirect, Ret,
+    Enter, Leave
 };
 
 struct Operand {
