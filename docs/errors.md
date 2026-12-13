@@ -24,6 +24,7 @@ All VM errors throw `vm::VmError` (derived from `std::runtime_error`) carrying `
 | `E2003` | `RegisterOutOfRange` | Register index outside `r0..r15` |
 | `E2004` | `UnknownLabelOrSymbol` | Reference to undefined label, `.word` symbol, or invalid `.entry` |
 | `E2005` | `EmptyProgram` | Program contains no executable instructions |
+| `E2006` | `InvalidFrameSize` | Negative or out-of-range frame local count |
 
 ## E3xxx — Runtime and Interpreter Errors
 
@@ -38,3 +39,4 @@ All VM errors throw `vm::VmError` (derived from `std::runtime_error`) carrying `
 | `E3007` | `StackOverflow` | Call stack (`> 4096`) or data stack (`> 65536`) depth exceeded |
 | `E3008` | `ReturnWithoutCall` | `RET` executed with an empty call stack |
 | `E3009` | `InstructionLimitExceeded` | Execution exceeded maximum step limit (`10,000,000`) |
+| `E3010` | `LeaveWithoutEnter` | `LEAVE` executed with no active frame |
