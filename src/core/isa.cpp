@@ -1,7 +1,8 @@
 #include "core/isa.hpp"
+#include "core/error.hpp"
 
 #include <algorithm>
-#include <stdexcept>
+#include <cctype>
 #include <unordered_map>
 
 namespace vm {
@@ -27,7 +28,7 @@ Opcode opcodeFromName(const std::string& input) {
     };
     auto it = opcodes.find(name);
     if (it == opcodes.end()) {
-        throw std::invalid_argument("unknown instruction: " + input);
+        throw VmError(ErrorCode::UnknownInstruction, "unknown instruction: " + input);
     }
     return it->second;
 }
