@@ -13,25 +13,33 @@ workspace "CustomVM"
 project "vm_runtime"
     kind "StaticLib"
     location "build"
-    files { "src/runtime/**.hpp", "src/runtime/**.cpp" }
-    includedirs { "src" }
+    files { "include/runtime/**.hpp", "src/runtime/**.cpp" }
+    includedirs { "include" }
 
 project "vm_core"
     kind "StaticLib"
     location "build"
-    files { "src/core/**.hpp", "src/core/**.cpp" }
-    includedirs { "src" }
+    files { "include/core/**.hpp", "src/core/**.cpp" }
+    includedirs { "include" }
     links { "vm_runtime" }
 
 project "vm_tools"
     kind "StaticLib"
     location "build"
-    files { "src/tools/**.hpp", "src/tools/**.cpp" }
-    includedirs { "src" }
+    files { "include/tools/**.hpp", "src/tools/**.cpp" }
+    includedirs { "include" }
+    links { "vm_core" }
 
 project "vm_exec"
     kind "ConsoleApp"
     location "build"
     files { "src/main.cpp" }
-    includedirs { "src" }
+    includedirs { "include" }
+    links { "vm_core", "vm_tools", "vm_runtime" }
+
+project "vm_tests"
+    kind "ConsoleApp"
+    location "build"
+    files { "tests/vm_tests.cpp" }
+    includedirs { "include" }
     links { "vm_core", "vm_tools", "vm_runtime" }

@@ -17,12 +17,13 @@ struct Program {
     std::unordered_map<std::string, std::int64_t> symbols;
     std::size_t entry = 0;
     std::string entryLabel;
+    std::string sourceFile;
 };
 
 class Loader {
 public:
     [[nodiscard]] static Program loadFromFile(const std::string& path);
-    [[nodiscard]] static Program parseText(const std::string& text);
+    [[nodiscard]] static Program parseText(const std::string& text, const std::string& sourceFile = {});
 };
 
 }

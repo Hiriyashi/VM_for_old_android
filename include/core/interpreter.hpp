@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/loader.hpp"
+#include "core/trace_sink.hpp"
 #include "runtime/stack.hpp"
 #include "runtime/vm_state.hpp"
 
@@ -10,26 +11,32 @@
 
 namespace vm {
 
-class Tracer;
+struct CallFrame {
+    std::int64_t returnPc = 0;
+    std::string functionName;
+};
 
 class Interpreter {
 public:
+    static constexpr std::size_t kMaxCallDepth = 4096;
+
     Interpreter(VmState& state, std::istream& input = std::cin, std::ostream& output = std::cout,
-                Tracer* tracer = nullptr);
+                ITraceSink* tracer = nullptr);
     void run(Program& program);
 private:
     VmState& state_;
     Stack stack_;
     std::istream& input_;
     std::ostream& output_;
-    Tracer* tracer_;
+    ITraceSink* tracer_;
     std::size_t steps_ = 0;
-    std::vector<std::int64_t> returnAddresses_;
+    std::vector<CallFrame> callStack_;
 
     std::int64_t value(const Operand& operand, const Program& program) const;
     std::size_t memoryAddress(const Operand& operand, const Program& program) const;
     std::size_t registerIndex(const Operand& operand) const;
     void expect(const Instruction& instruction, std::size_t count) const;
+    std::vector<std::string> buildCallStackNames(const Program& program, std::int64_t currentPc) const;
 };
 
 }

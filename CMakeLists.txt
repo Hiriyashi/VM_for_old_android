@@ -8,20 +8,23 @@ add_library(vm_runtime STATIC
     src/runtime/vm_state.cpp
     src/runtime/stack.cpp
 )
-target_include_directories(vm_runtime PUBLIC src)
+target_include_directories(vm_runtime PUBLIC include)
 
 add_library(vm_core STATIC
     src/core/assembler.cpp
     src/core/disassembler.cpp
+    src/core/error.cpp
     src/core/isa.cpp
     src/core/loader.cpp
     src/core/interpreter.cpp
 )
+target_include_directories(vm_core PUBLIC include)
 target_link_libraries(vm_core PUBLIC vm_runtime)
 
 add_library(vm_tools STATIC
     src/tools/tracer.cpp
 )
+target_include_directories(vm_tools PUBLIC include)
 target_link_libraries(vm_tools PUBLIC vm_core)
 
 add_executable(vm_exec src/main.cpp)

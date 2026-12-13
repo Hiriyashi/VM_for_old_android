@@ -1,3 +1,9 @@
 build/
+build-*/
+out/
 bin/
 premake/
+*.o
+*.obj
+*.so
+*.a
