@@ -35,7 +35,7 @@ int main() {
         assert(hasBackEdge);
     }
 
-    // 3. tests/programs/fib.vm: entry count is deterministic across runs
+    // 3. tests/programs/fib.vm: entry count is deterministic across runs, refMask <= liveMask
     {
         vm::Program p1 = vm::Loader::loadFromFile(SOURCE_DIR "/tests/programs/fib.vm");
         vm::Program p2 = vm::Loader::loadFromFile(SOURCE_DIR "/tests/programs/fib.vm");
@@ -43,6 +43,23 @@ int main() {
         vm::Verifier::verifyOrThrow(p2);
         assert(!p1.getStackMaps().empty());
         assert(p1.getStackMaps().size() == p2.getStackMaps().size());
+        for (const auto& [pc, entry] : p1.getStackMaps()) {
+            (void)pc;
+            assert((entry.refMask & ~entry.liveRegisterMask) == 0);
+        }
+    }
+
+    // 4. tests/programs/gc_loop.vm: refMask is non-zero after NEW
+    {
+        vm::Program prog = vm::Loader::loadFromFile(SOURCE_DIR "/tests/programs/gc_loop.vm");
+        vm::Verifier::verifyOrThrow(prog);
+        bool hasNonZeroRef = false;
+        for (const auto& [pc, entry] : prog.getStackMaps()) {
+            (void)pc;
+            assert((entry.refMask & ~entry.liveRegisterMask) == 0);
+            if (entry.refMask != 0) hasNonZeroRef = true;
+        }
+        assert(hasNonZeroRef);
     }
 
     return 0;
