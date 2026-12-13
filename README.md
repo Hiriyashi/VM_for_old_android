@@ -25,6 +25,8 @@ cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=
 ./build/vm_exec --dump-stack-maps tests/programs/fib.vm
 ./build/vm_exec --debug-script tests/debug-scripts/fib_break.txt tests/programs/fib.vm
 ./build/vm_exec --profile=instrument --profile-deterministic --profile-out fib_profile.json tests/programs/fib.vm
+./build/vm_exec --heap-stats --no-auto-gc tests/programs/objects.vm
+./build/vm_exec --no-auto-gc --gc-after 5 tests/programs/gc_loop.vm
 ./build/vm_exec --trace examples/functions.vm
 WVM_TRACE=1 ./build/vm_exec tests/programs/fib.vm
 ./build/vm_exec --assemble [--strict] examples/functions.vm [output.vm]

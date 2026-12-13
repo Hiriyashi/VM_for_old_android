@@ -27,6 +27,16 @@ Registers are `r0` through `r15`. Memory contains 4096 signed 64-bit cells, inde
 | `RET` | Return to the address saved by the most recent `CALL`/`CALLI` |
 | `ENTER n` | Allocate an activation frame with `n` local slots (`n >= 0`) |
 | `LEAVE` | Destroy the active frame; error if no frame is active |
+| `NEW rd, class_id` | Allocate a class instance on the object heap |
+| `NEWARR rd, length` | Allocate an array of `length` slots on the object heap |
+| `GETF rd, obj, field_id` | Read object field `field_id` into `rd` |
+| `PUTF obj, field_id, value` | Write `value` into object field `field_id` |
+| `AGET rd, arr, index` | Read bounds-checked array element into `rd` |
+| `ASET arr, index, value` | Write `value` to bounds-checked array element |
+| `LEN rd, arr` | Store array or string length into `rd` |
+| `INSTANCEOF rd, obj, class_id` | Store `1` if `obj` is an instance of `class_id` (or subclass), else `0` |
+| `CHECKCAST obj, class_id` | Assert `obj` is null or an instance of `class_id` (or subclass) |
+| `GC` | Trigger mark-sweep garbage collection at the current safepoint |
 | `HALT` | Stop execution |
 
 Division and modulo require a nonzero divisor. Out-of-range registers and memory addresses, unknown labels, and invalid input are reported as VM errors.
