@@ -25,6 +25,9 @@ All VM errors throw `vm::VmError` (derived from `std::runtime_error`) carrying `
 | `E2004` | `UnknownLabelOrSymbol` | Reference to undefined label, `.word` symbol, or invalid `.entry` |
 | `E2005` | `EmptyProgram` | Program contains no executable instructions |
 | `E2006` | `InvalidFrameSize` | Negative or out-of-range frame local count |
+| `E2007` | `UndefinedWord` | `.word` constant used before its declaration |
+| `E2008` | `CfgCallDepthError` | `RET` without matching `CALL` on reachable CFG path |
+| `E2009` | `CfgFrameDepthError` | `LEAVE` without matching `ENTER` or unclosed frame at `HALT` |
 
 ## E3xxx — Runtime and Interpreter Errors
 
