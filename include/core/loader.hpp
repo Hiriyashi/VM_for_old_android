@@ -37,6 +37,8 @@ struct Program {
     std::size_t entry = 0;
     std::string entryLabel;
     std::string sourceFile;
+
+    [[nodiscard]] const StackMapTable& getStackMaps() const noexcept { return stackMaps; }
 };
 
 class Loader {

@@ -8,9 +8,11 @@
 #include "tools/profiler.hpp"
 #include "tools/tracer.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -66,6 +68,32 @@ int main(int argc, char** argv) {
     if (argc == 3 && std::string(argv[1]) == "--disassemble") {
         try {
             std::cout << vm::Disassembler::disassemble(vm::Assembler::assembleFile(argv[2]));
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << "VM error: " << error.what() << '\n';
+            return 1;
+        }
+    }
+    if (argc == 3 && std::string(argv[1]) == "--dump-stack-maps") {
+        try {
+            vm::Program program = vm::Loader::loadFromFile(argv[2]);
+            vm::Verifier::verifyOrThrow(program);
+            const auto& maps = program.getStackMaps();
+            std::vector<vm::StackMapEntry> entries;
+            entries.reserve(maps.size());
+            for (const auto& [pc, entry] : maps) {
+                (void)pc;
+                entries.push_back(entry);
+            }
+            std::sort(entries.begin(), entries.end(),
+                      [](const vm::StackMapEntry& a, const vm::StackMapEntry& b) {
+                          return a.pc < b.pc;
+                      });
+            for (const auto& e : entries) {
+                std::cout << "pc=" << e.pc
+                          << " liveMask=0x" << std::hex << e.liveRegisterMask << std::dec
+                          << " isBackEdge=" << (e.isBackEdge ? "true" : "false") << '\n';
+            }
             return 0;
         } catch (const std::exception& error) {
             std::cerr << "VM error: " << error.what() << '\n';
