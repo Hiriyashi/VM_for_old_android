@@ -1,0 +1,11 @@
+.entry start
+
+start:
+    MOV r0, 21
+    CALL double
+    PRINT r0
+    HALT
+
+double:
+    MUL r0, 2
+    RET

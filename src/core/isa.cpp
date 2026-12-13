@@ -22,7 +22,8 @@ Opcode opcodeFromName(const std::string& input) {
         {"JL", Opcode::JumpIfLess}, {"JLE", Opcode::JumpIfLessOrEqual},
         {"JG", Opcode::JumpIfGreater}, {"JGE", Opcode::JumpIfGreaterOrEqual},
         {"LOAD", Opcode::Load}, {"STORE", Opcode::Store}, {"INPUT", Opcode::Input},
-        {"PRINT", Opcode::Print}, {"PUSH", Opcode::Push}, {"POP", Opcode::Pop}
+        {"PRINT", Opcode::Print}, {"PUSH", Opcode::Push}, {"POP", Opcode::Pop},
+        {"CALL", Opcode::Call}, {"RET", Opcode::Ret}
     };
     auto it = opcodes.find(name);
     if (it == opcodes.end()) {
@@ -59,6 +60,8 @@ std::string opcodeName(Opcode opcode) {
         case Opcode::Print: return "PRINT";
         case Opcode::Push: return "PUSH";
         case Opcode::Pop: return "POP";
+        case Opcode::Call: return "CALL";
+        case Opcode::Ret: return "RET";
     }
     return "UNKNOWN";
 }

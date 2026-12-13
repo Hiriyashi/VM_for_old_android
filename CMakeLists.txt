@@ -11,6 +11,8 @@ add_library(vm_runtime STATIC
 target_include_directories(vm_runtime PUBLIC src)
 
 add_library(vm_core STATIC
+    src/core/assembler.cpp
+    src/core/disassembler.cpp
     src/core/isa.cpp
     src/core/loader.cpp
     src/core/interpreter.cpp

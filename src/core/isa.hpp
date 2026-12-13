@@ -16,7 +16,8 @@ enum class Opcode {
     JumpIfLess, JumpIfLessOrEqual, JumpIfGreater, JumpIfGreaterOrEqual,
     Load, Store,
     Input, Print,
-    Push, Pop
+    Push, Pop,
+    Call, Ret
 };
 
 struct Operand {

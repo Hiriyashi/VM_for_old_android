@@ -1,6 +1,6 @@
 # CustomVM
 
-CustomVM is an extensible, register-based C++20 virtual machine for stage 1.
+CustomVM is an extensible, register-based C++20 virtual machine.
 
 ## Build
 
@@ -20,7 +20,14 @@ make -C build
 
 ```bash
 ./build/vm_exec examples/loop.vm
+./build/vm_exec --trace examples/functions.vm
+./build/vm_exec --assemble examples/functions.vm
+./build/vm_exec --disassemble examples/functions.vm
 ```
 
-Architecture documentation is in `docs/`. The implementation follows MVC-alike layers:
-runtime/model, core/controller, and tools/view.
+`--assemble` parses and validates an assembly source file, then emits its canonical
+assembly listing (to stdout or an optional output file). The assembler produces
+the VM's in-memory instruction representation; this project does not define a
+binary bytecode file format yet. `--disassemble` prints the canonical listing.
+
+Architecture documentation is in `docs/`.
