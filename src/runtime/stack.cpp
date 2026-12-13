@@ -1,16 +1,18 @@
 #include "runtime/stack.hpp"
-
-#include <stdexcept>
+#include "core/error.hpp"
 
 namespace vm {
 
 void Stack::push(std::int64_t value) {
+    if (values_.size() >= kMaxDepth) {
+        throw VmError(ErrorCode::StackOverflow, "data stack overflow");
+    }
     values_.push_back(value);
 }
 
 std::int64_t Stack::pop() {
     if (empty()) {
-        throw std::underflow_error("stack underflow");
+        throw VmError(ErrorCode::StackUnderflow, "stack underflow");
     }
     auto value = values_.back();
     values_.pop_back();
@@ -19,9 +21,13 @@ std::int64_t Stack::pop() {
 
 std::int64_t Stack::top() const {
     if (empty()) {
-        throw std::underflow_error("stack is empty");
+        throw VmError(ErrorCode::StackUnderflow, "stack is empty");
     }
     return values_.back();
+}
+
+void Stack::clear() noexcept {
+    values_.clear();
 }
 
 bool Stack::empty() const noexcept {

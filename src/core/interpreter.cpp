@@ -1,17 +1,42 @@
 #include "core/interpreter.hpp"
-#include "tools/tracer.hpp"
+#include "core/error.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <limits>
-#include <stdexcept>
+#include <utility>
 
 namespace vm {
 
 namespace {
 
+bool isRegisterName(const std::string& text) {
+    if (text.size() < 2 || (text[0] != 'r' && text[0] != 'R')) {
+        return false;
+    }
+    return std::all_of(text.begin() + 1, text.end(), [](unsigned char c) {
+        return std::isdigit(c) != 0;
+    });
+}
+
+std::string findEnclosingLabel(const Program& program, std::size_t pc) {
+    std::string best;
+    std::size_t bestAddr = 0;
+    bool found = false;
+    for (const auto& [name, addr] : program.labels) {
+        if (addr <= pc && (!found || addr > bestAddr || (addr == bestAddr && name < best))) {
+            best = name;
+            bestAddr = addr;
+            found = true;
+        }
+    }
+    return best;
+}
+
 std::int64_t checkedAdd(std::int64_t left, std::int64_t right) {
     if ((right > 0 && left > std::numeric_limits<std::int64_t>::max() - right) ||
         (right < 0 && left < std::numeric_limits<std::int64_t>::min() - right)) {
-        throw std::runtime_error("integer overflow");
+        throw VmError(ErrorCode::IntegerOverflow, "integer overflow");
     }
     return left + right;
 }
@@ -19,7 +44,7 @@ std::int64_t checkedAdd(std::int64_t left, std::int64_t right) {
 std::int64_t checkedSub(std::int64_t left, std::int64_t right) {
     if ((right < 0 && left > std::numeric_limits<std::int64_t>::max() + right) ||
         (right > 0 && left < std::numeric_limits<std::int64_t>::min() + right)) {
-        throw std::runtime_error("integer overflow");
+        throw VmError(ErrorCode::IntegerOverflow, "integer overflow");
     }
     return left - right;
 }
@@ -29,28 +54,28 @@ std::int64_t checkedMul(std::int64_t left, std::int64_t right) {
     const auto maximum = std::numeric_limits<std::int64_t>::max();
     if (left == 0 || right == 0) return 0;
     if ((left == -1 && right == minimum) || (right == -1 && left == minimum)) {
-        throw std::runtime_error("integer overflow");
+        throw VmError(ErrorCode::IntegerOverflow, "integer overflow");
     }
     if ((left > 0 && right > 0 && left > maximum / right) ||
         (left > 0 && right < 0 && right < minimum / left) ||
         (left < 0 && right > 0 && left < minimum / right) ||
         (left < 0 && right < 0 && left < maximum / right)) {
-        throw std::runtime_error("integer overflow");
+        throw VmError(ErrorCode::IntegerOverflow, "integer overflow");
     }
     return left * right;
 }
 
-}
+} // namespace
 
-Interpreter::Interpreter(VmState& state, std::istream& input, std::ostream& output, Tracer* tracer)
+Interpreter::Interpreter(VmState& state, std::istream& input, std::ostream& output, ITraceSink* tracer)
     : state_(state), input_(input), output_(output), tracer_(tracer) {}
 
 std::size_t Interpreter::registerIndex(const Operand& operand) const {
     if (operand.type != Operand::Type::Register) {
-        throw std::runtime_error("expected register operand");
+        throw VmError(ErrorCode::InvalidOperandType, "expected register operand");
     }
     if (operand.value < 0 || static_cast<std::size_t>(operand.value) >= kRegisterCount) {
-        throw std::runtime_error("register index out of range");
+        throw VmError(ErrorCode::RegisterOutOfRange, "register index out of range");
     }
     return static_cast<std::size_t>(operand.value);
 }
@@ -67,10 +92,9 @@ std::int64_t Interpreter::value(const Operand& operand, const Program& program) 
             if (program.labels.count(operand.text)) {
                 return static_cast<std::int64_t>(program.labels.at(operand.text));
             }
-            if (operand.type == Operand::Type::Label) {
-                throw std::runtime_error("unknown label: " + operand.text);
-            }
-            throw std::runtime_error("unknown symbol: " + operand.text);
+            throw VmError(ErrorCode::UnknownLabelOrSymbol,
+                          (operand.type == Operand::Type::Label ? "unknown label: " : "unknown symbol: ") +
+                          operand.text);
         }
         case Operand::Type::Memory:
             return state_.memory[memoryAddress(operand, program)];
@@ -83,62 +107,121 @@ std::size_t Interpreter::memoryAddress(const Operand& operand, const Program& pr
     if (operand.type == Operand::Type::Memory) {
         address = operand.value;
         if (!operand.text.empty()) {
-            if (operand.text[0] == 'r' || operand.text[0] == 'R') {
+            if (isRegisterName(operand.text)) {
                 Operand registerOperand;
                 registerOperand.type = Operand::Type::Register;
                 try {
                     std::size_t parsed = 0;
                     registerOperand.value = std::stoll(operand.text.substr(1), &parsed);
                     if (parsed != operand.text.size() - 1) {
-                        throw std::runtime_error("invalid register address");
+                        throw VmError(ErrorCode::InvalidOperand, "invalid register address");
                     }
+                } catch (const VmError&) {
+                    throw;
                 } catch (const std::exception&) {
-                    throw std::runtime_error("invalid register address: " + operand.text);
+                    throw VmError(ErrorCode::RegisterOutOfRange,
+                                  "invalid register address: " + operand.text);
                 }
                 address = state_.r(registerIndex(registerOperand));
             } else if (program.symbols.count(operand.text)) {
                 address = program.symbols.at(operand.text);
             } else {
-                throw std::runtime_error("unknown memory symbol: " + operand.text);
+                throw VmError(ErrorCode::UnknownLabelOrSymbol,
+                              "unknown memory symbol: " + operand.text);
             }
         }
     } else {
         address = value(operand, program);
     }
     if (address < 0 || static_cast<std::size_t>(address) >= kMemorySize) {
-        throw std::runtime_error("memory address out of range: " + std::to_string(address));
+        throw VmError(ErrorCode::MemoryOutOfRange,
+                      "memory address out of range: " + std::to_string(address));
     }
     return static_cast<std::size_t>(address);
 }
 
 void Interpreter::expect(const Instruction& instruction, std::size_t count) const {
     if (instruction.operands.size() != count) {
-        throw std::runtime_error("instruction " + opcodeName(instruction.opcode) +
-                                 " expects " + std::to_string(count) +
-                                 " operand(s) at line " + std::to_string(instruction.line));
+        throw VmError(ErrorCode::InvalidOperandCount,
+                      "instruction " + opcodeName(instruction.opcode) + " expects " +
+                      std::to_string(count) + " operand(s)",
+                      instruction.line, instruction.column);
     }
+}
+
+std::vector<std::string> Interpreter::buildCallStackNames(const Program& program, std::int64_t currentPc) const {
+    std::vector<std::string> stackNames;
+    if (callStack_.empty()) {
+        std::string current = findEnclosingLabel(program, static_cast<std::size_t>(currentPc));
+        if (!current.empty()) {
+            stackNames.push_back(current);
+        }
+        return stackNames;
+    }
+    std::string root = program.entryLabel.empty() ? "<entry>" : program.entryLabel;
+    stackNames.push_back(root);
+    for (const auto& frame : callStack_) {
+        stackNames.push_back(frame.functionName);
+    }
+    return stackNames;
 }
 
 void Interpreter::run(Program& program) {
     steps_ = 0;
-    returnAddresses_.clear();
+    callStack_.clear();
+    stack_.clear();
     state_.halted = false;
     state_.pc = 0;
+    state_.symbols = program.symbols;
+
+    if (program.instructions.empty()) {
+        throw VmError(ErrorInfo{ErrorCode::EmptyProgram, "program contains no instructions",
+                                program.sourceFile, 0, 0, std::nullopt, {}, {}});
+    }
+
     if (!program.entryLabel.empty()) {
         auto it = program.labels.find(program.entryLabel);
-        if (it == program.labels.end()) throw std::runtime_error("unknown entry label: " + program.entryLabel);
+        if (it == program.labels.end()) {
+            throw VmError(ErrorInfo{ErrorCode::UnknownLabelOrSymbol,
+                                    "unknown entry label: " + program.entryLabel,
+                                    program.sourceFile, 0, 0, std::nullopt, {}, {}});
+        }
         state_.pc = static_cast<std::int64_t>(it->second);
     }
 
-    const std::int64_t limit = 10'000'000;
+    const std::size_t limit = 10'000'000;
     while (!state_.halted) {
         if (state_.pc < 0 || state_.pc >= static_cast<std::int64_t>(program.instructions.size())) {
-            throw std::runtime_error("PC out of program range: " + std::to_string(state_.pc));
+            throw VmError(ErrorInfo{
+                ErrorCode::PcOutOfRange,
+                "PC out of program range: " + std::to_string(state_.pc),
+                program.sourceFile,
+                0,
+                0,
+                state_.pc,
+                callStack_.empty() ? std::string{} : callStack_.back().functionName,
+                callStack_.empty() ? std::vector<std::string>{} : buildCallStackNames(program, 0)
+            });
         }
-        if (++steps_ > static_cast<std::size_t>(limit)) throw std::runtime_error("instruction limit exceeded");
-
-        Instruction& instruction = program.instructions[static_cast<std::size_t>(state_.pc)];
         const std::int64_t instructionPc = state_.pc;
+        Instruction& instruction = program.instructions[static_cast<std::size_t>(instructionPc)];
+        const std::string currentFunc = callStack_.empty()
+            ? findEnclosingLabel(program, static_cast<std::size_t>(instructionPc))
+            : callStack_.back().functionName;
+
+        if (++steps_ > limit) {
+            throw VmError(ErrorInfo{
+                ErrorCode::InstructionLimitExceeded,
+                "instruction limit exceeded",
+                program.sourceFile,
+                instruction.line,
+                instruction.column,
+                instructionPc,
+                currentFunc,
+                buildCallStackNames(program, instructionPc)
+            });
+        }
+
         if (tracer_) tracer_->trace(instructionPc, instruction, state_);
         ++state_.pc;
         try {
@@ -179,16 +262,16 @@ void Interpreter::run(Program& program) {
                         case Opcode::Sub: state_.r(dst) = checkedSub(a, b); break;
                         case Opcode::Mul: state_.r(dst) = checkedMul(a, b); break;
                         case Opcode::Div:
-                            if (b == 0) throw std::runtime_error("division by zero");
+                            if (b == 0) throw VmError(ErrorCode::DivisionByZero, "division by zero");
                             if (a == std::numeric_limits<std::int64_t>::min() && b == -1) {
-                                throw std::runtime_error("integer overflow");
+                                throw VmError(ErrorCode::IntegerOverflow, "integer overflow");
                             }
                             state_.r(dst) = a / b;
                             break;
                         case Opcode::Mod:
-                            if (b == 0) throw std::runtime_error("division by zero");
+                            if (b == 0) throw VmError(ErrorCode::DivisionByZero, "division by zero");
                             if (a == std::numeric_limits<std::int64_t>::min() && b == -1) {
-                                throw std::runtime_error("integer overflow");
+                                throw VmError(ErrorCode::IntegerOverflow, "integer overflow");
                             }
                             state_.r(dst) = a % b;
                             break;
@@ -230,11 +313,13 @@ void Interpreter::run(Program& program) {
                     if (instruction.opcode == Opcode::JumpIfGreaterOrEqual) take = !state_.negative;
                     if (take) {
                         if (instruction.operands[0].type != Operand::Type::Label) {
-                            throw std::runtime_error("jump target must be a label");
+                            throw VmError(ErrorCode::InvalidOperandType, "jump target must be a label");
                         }
                         auto it = program.labels.find(instruction.operands[0].text);
-                        if (it == program.labels.end()) throw std::runtime_error("unknown label: " +
-                            instruction.operands[0].text);
+                        if (it == program.labels.end()) {
+                            throw VmError(ErrorCode::UnknownLabelOrSymbol,
+                                          "unknown label: " + instruction.operands[0].text);
+                        }
                         state_.pc = static_cast<std::int64_t>(it->second);
                     }
                     break;
@@ -254,7 +339,7 @@ void Interpreter::run(Program& program) {
                 case Opcode::Input: {
                     expect(instruction, 1);
                     std::int64_t v;
-                    if (!(input_ >> v)) throw std::runtime_error("failed to read integer input");
+                    if (!(input_ >> v)) throw VmError(ErrorCode::InputError, "failed to read integer input");
                     state_.r(registerIndex(instruction.operands[0])) = v;
                     break;
                 }
@@ -272,23 +357,26 @@ void Interpreter::run(Program& program) {
                     expect(instruction, 1);
                     const Operand& target = instruction.operands[0];
                     if (target.type != Operand::Type::Label) {
-                        throw std::runtime_error("call target must be a label");
+                        throw VmError(ErrorCode::InvalidOperandType, "call target must be a label");
                     }
                     auto it = program.labels.find(target.text);
                     if (it == program.labels.end()) {
-                        throw std::runtime_error("unknown label: " + target.text);
+                        throw VmError(ErrorCode::UnknownLabelOrSymbol, "unknown label: " + target.text);
                     }
-                    returnAddresses_.push_back(state_.pc);
+                    if (callStack_.size() >= kMaxCallDepth) {
+                        throw VmError(ErrorCode::StackOverflow, "call stack overflow");
+                    }
+                    callStack_.push_back(CallFrame{state_.pc, target.text});
                     state_.pc = static_cast<std::int64_t>(it->second);
                     break;
                 }
                 case Opcode::Ret:
                     expect(instruction, 0);
-                    if (returnAddresses_.empty()) {
-                        throw std::runtime_error("RET without matching CALL");
+                    if (callStack_.empty()) {
+                        throw VmError(ErrorCode::ReturnWithoutCall, "RET without matching CALL");
                     }
-                    state_.pc = returnAddresses_.back();
-                    returnAddresses_.pop_back();
+                    state_.pc = callStack_.back().returnPc;
+                    callStack_.pop_back();
                     break;
                 case Opcode::Pop: {
                     expect(instruction, 1);
@@ -296,11 +384,28 @@ void Interpreter::run(Program& program) {
                     break;
                 }
             }
+        } catch (const VmError& error) {
+            ErrorInfo info = error.info();
+            if (info.file.empty()) info.file = program.sourceFile;
+            if (info.line == 0) info.line = instruction.line;
+            if (info.column == 0) info.column = instruction.column;
+            if (!info.pc.has_value()) info.pc = instructionPc;
+            if (info.function.empty()) info.function = currentFunc;
+            if (info.callStack.empty()) info.callStack = buildCallStackNames(program, instructionPc);
+            throw VmError(std::move(info));
         } catch (const std::exception& error) {
-            throw std::runtime_error(error.what() + std::string(" (line ") +
-                                     std::to_string(instruction.line) + ")");
+            throw VmError(ErrorInfo{
+                ErrorCode::Unknown,
+                error.what(),
+                program.sourceFile,
+                instruction.line,
+                instruction.column,
+                instructionPc,
+                currentFunc,
+                buildCallStackNames(program, instructionPc)
+            });
         }
     }
 }
 
-}
+} // namespace vm

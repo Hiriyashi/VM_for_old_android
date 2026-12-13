@@ -1,10 +1,11 @@
 #include "core/loader.hpp"
+#include "core/error.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <sstream>
-#include <stdexcept>
+#include <utility>
 
 namespace vm {
 
@@ -16,141 +17,316 @@ std::string trim(std::string text) {
     return text;
 }
 
-std::int64_t parseInteger(const std::string& text) {
-    std::size_t signLength = (!text.empty() && (text[0] == '-' || text[0] == '+')) ? 1 : 0;
-    if (text.compare(signLength, 2, "0o") == 0 || text.compare(signLength, 2, "0O") == 0 ||
-        text.compare(signLength, 2, "0b") == 0 || text.compare(signLength, 2, "0B") == 0) {
-        const int base = (text[signLength + 1] == 'o' || text[signLength + 1] == 'O') ? 8 : 2;
-        std::string digits = text.substr(0, signLength) + text.substr(signLength + 2);
-        std::size_t parsed = 0;
-        std::int64_t value = std::stoll(digits, &parsed, base);
-        if (parsed != digits.size()) throw std::invalid_argument("invalid integer");
-        return value;
+bool isRegisterToken(const std::string& text) {
+    if (text.size() < 2 || (text[0] != 'r' && text[0] != 'R')) {
+        return false;
     }
-    std::size_t parsed = 0;
-    std::int64_t value = std::stoll(text, &parsed, 0);
-    if (parsed != text.size()) throw std::invalid_argument("invalid integer");
-    return value;
+    return std::all_of(text.begin() + 1, text.end(), [](unsigned char c) {
+        return std::isdigit(c) != 0;
+    });
 }
 
-std::vector<std::string> splitOperands(const std::string& text) {
-    std::vector<std::string> result;
-    std::string current;
-    for (char c : text) {
-        if (c == ',' || std::isspace(static_cast<unsigned char>(c))) {
-            if (!current.empty()) {
-                result.push_back(current);
-                current.clear();
+bool isValidIdentifier(const std::string& text) {
+    if (text.empty()) return false;
+    const unsigned char first = static_cast<unsigned char>(text[0]);
+    if (!std::isalpha(first) && first != '_') return false;
+    for (std::size_t i = 1; i < text.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if (!std::isalnum(c) && c != '_' && c != '.') return false;
+    }
+    return true;
+}
+
+bool looksNumeric(const std::string& text) {
+    if (text.empty()) return false;
+    const unsigned char first = static_cast<unsigned char>(text[0]);
+    return std::isdigit(first) != 0 || first == '+' || first == '-';
+}
+
+std::int64_t parseInteger(const std::string& text, const std::string& file,
+                          std::size_t line, std::size_t col) {
+    try {
+        std::size_t signLength = (!text.empty() && (text[0] == '-' || text[0] == '+')) ? 1 : 0;
+        if (text.size() >= signLength + 2 &&
+            (text.compare(signLength, 2, "0o") == 0 || text.compare(signLength, 2, "0O") == 0 ||
+             text.compare(signLength, 2, "0b") == 0 || text.compare(signLength, 2, "0B") == 0)) {
+            const int base = (text[signLength + 1] == 'o' || text[signLength + 1] == 'O') ? 8 : 2;
+            std::string digits = text.substr(0, signLength) + text.substr(signLength + 2);
+            if (digits.empty() || (signLength == 1 && digits.size() == 1)) {
+                throw VmError(ErrorInfo{ErrorCode::InvalidNumber, "invalid integer literal: " + text,
+                                        file, line, col, std::nullopt, {}, {}});
             }
+            std::size_t parsed = 0;
+            std::int64_t value = std::stoll(digits, &parsed, base);
+            if (parsed != digits.size()) {
+                throw VmError(ErrorInfo{ErrorCode::InvalidNumber, "invalid integer literal: " + text,
+                                        file, line, col, std::nullopt, {}, {}});
+            }
+            return value;
+        }
+        std::size_t parsed = 0;
+        std::int64_t value = std::stoll(text, &parsed, 0);
+        if (parsed != text.size()) {
+            throw VmError(ErrorInfo{ErrorCode::InvalidNumber, "invalid integer literal: " + text,
+                                    file, line, col, std::nullopt, {}, {}});
+        }
+        return value;
+    } catch (const VmError&) {
+        throw;
+    } catch (const std::out_of_range&) {
+        throw VmError(ErrorInfo{ErrorCode::InvalidNumber, "integer literal out of 64-bit range: " + text,
+                                file, line, col, std::nullopt, {}, {}});
+    } catch (const std::exception&) {
+        throw VmError(ErrorInfo{ErrorCode::InvalidNumber, "invalid integer literal: " + text,
+                                file, line, col, std::nullopt, {}, {}});
+    }
+}
+
+struct TokenSlice {
+    std::string text;
+    std::size_t column = 0;
+};
+
+std::vector<TokenSlice> splitOperands(const std::string& text, std::size_t baseColumn,
+                                      const std::string& file, std::size_t line) {
+    std::vector<TokenSlice> result;
+    std::string current;
+    std::size_t currentCol = 0;
+    bool inBrackets = false;
+    bool expectOperandAfterComma = false;
+
+    auto flushCurrent = [&]() {
+        if (!current.empty()) {
+            result.push_back({current, currentCol});
+            current.clear();
+            expectOperandAfterComma = false;
+        }
+    };
+
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        const std::size_t col = baseColumn + i;
+        if (inBrackets) {
+            if (c == '[') {
+                throw VmError(ErrorInfo{ErrorCode::InvalidOperand, "nested '[' in memory operand",
+                                        file, line, col, std::nullopt, {}, {}});
+            }
+            current.push_back(c);
+            if (c == ']') {
+                inBrackets = false;
+                flushCurrent();
+            }
+            continue;
+        }
+
+        if (c == '[') {
+            if (!current.empty()) {
+                throw VmError(ErrorInfo{ErrorCode::InvalidOperand, "unexpected '[' in operand",
+                                        file, line, col, std::nullopt, {}, {}});
+            }
+            inBrackets = true;
+            currentCol = col;
+            current.push_back(c);
+        } else if (c == ']') {
+            throw VmError(ErrorInfo{ErrorCode::InvalidOperand, "unexpected ']' in operand",
+                                    file, line, col, std::nullopt, {}, {}});
+        } else if (c == ',') {
+            if (current.empty() && (result.empty() || expectOperandAfterComma)) {
+                throw VmError(ErrorInfo{ErrorCode::InvalidOperand, "empty operand before ','",
+                                        file, line, col, std::nullopt, {}, {}});
+            }
+            flushCurrent();
+            expectOperandAfterComma = true;
+        } else if (std::isspace(static_cast<unsigned char>(c))) {
+            flushCurrent();
         } else {
+            if (current.empty()) currentCol = col;
             current.push_back(c);
         }
     }
-    if (!current.empty()) result.push_back(current);
+
+    if (inBrackets) {
+        throw VmError(ErrorInfo{ErrorCode::InvalidOperand, "unclosed '[' in memory operand",
+                                file, line, currentCol, std::nullopt, {}, {}});
+    }
+    flushCurrent();
+    if (expectOperandAfterComma) {
+        throw VmError(ErrorInfo{ErrorCode::InvalidOperand, "trailing ',' in operand list",
+                                file, line, baseColumn + text.size(), std::nullopt, {}, {}});
+    }
     return result;
 }
 
-Operand parseOperand(const std::string& raw) {
-    std::string text = trim(raw);
+std::int64_t parseRegisterIndex(const std::string& text, const std::string& file,
+                                std::size_t line, std::size_t col) {
+    try {
+        std::size_t parsed = 0;
+        std::int64_t value = std::stoll(text.substr(1), &parsed, 10);
+        if (parsed != text.size() - 1) {
+            throw VmError(ErrorInfo{ErrorCode::InvalidOperand, "invalid register operand: " + text,
+                                    file, line, col, std::nullopt, {}, {}});
+        }
+        return value;
+    } catch (const VmError&) {
+        throw;
+    } catch (const std::out_of_range&) {
+        throw VmError(ErrorInfo{ErrorCode::RegisterOutOfRange, "register index out of range: " + text,
+                                file, line, col, std::nullopt, {}, {}});
+    } catch (const std::exception&) {
+        throw VmError(ErrorInfo{ErrorCode::InvalidOperand, "invalid register operand: " + text,
+                                file, line, col, std::nullopt, {}, {}});
+    }
+}
+
+Operand parseOperand(const TokenSlice& slice, const std::string& file, std::size_t line) {
+    std::string text = trim(slice.text);
     Operand operand;
+    operand.column = slice.column;
+
     if (text.size() >= 2 && text.front() == '[' && text.back() == ']') {
         operand.type = Operand::Type::Memory;
-        text = text.substr(1, text.size() - 2);
-        if (!text.empty() && (text[0] == 'r' || text[0] == 'R')) {
-            operand.text = text;
+        std::string inner = trim(text.substr(1, text.size() - 2));
+        if (inner.empty()) {
+            throw VmError(ErrorInfo{ErrorCode::InvalidOperand, "empty memory operand '[]'",
+                                    file, line, slice.column, std::nullopt, {}, {}});
+        }
+        if (isRegisterToken(inner)) {
+            (void)parseRegisterIndex(inner, file, line, slice.column);
+            operand.text = inner;
+        } else if (looksNumeric(inner)) {
+            operand.value = parseInteger(inner, file, line, slice.column);
+        } else if (isValidIdentifier(inner)) {
+            operand.text = inner;
         } else {
-            try {
-                operand.value = parseInteger(text);
-            } catch (...) {
-                operand.text = text;
-            }
+            throw VmError(ErrorInfo{ErrorCode::InvalidOperand, "invalid memory operand: [" + inner + "]",
+                                    file, line, slice.column, std::nullopt, {}, {}});
         }
         return operand;
     }
-    if (!text.empty() && (text[0] == 'r' || text[0] == 'R')) {
+
+    if (isRegisterToken(text)) {
         operand.type = Operand::Type::Register;
-        std::string index = text.substr(1);
-        std::size_t parsed = 0;
-        operand.value = std::stoll(index, &parsed);
-        if (parsed != index.size()) throw std::invalid_argument("invalid register operand: " + text);
+        operand.value = parseRegisterIndex(text, file, line, slice.column);
         return operand;
     }
-    try {
-        operand.value = parseInteger(text);
+
+    if (looksNumeric(text)) {
         operand.type = Operand::Type::Immediate;
+        operand.value = parseInteger(text, file, line, slice.column);
         return operand;
-    } catch (...) {
+    }
+
+    if (isValidIdentifier(text)) {
         operand.type = Operand::Type::Label;
         operand.text = text;
         return operand;
     }
+
+    throw VmError(ErrorInfo{ErrorCode::InvalidOperand, "invalid operand: " + text,
+                            file, line, slice.column, std::nullopt, {}, {}});
 }
 
-}
+} // namespace
 
 Program Loader::loadFromFile(const std::string& path) {
     std::ifstream input(path);
-    if (!input) throw std::runtime_error("cannot open program file: " + path);
+    if (!input) {
+        throw VmError(ErrorInfo{ErrorCode::FileOpenError, "cannot open program file: " + path,
+                                path, 0, 0, std::nullopt, {}, {}});
+    }
     std::ostringstream buffer;
     buffer << input.rdbuf();
-    return parseText(buffer.str());
+    return parseText(buffer.str(), path);
 }
 
-Program Loader::parseText(const std::string& text) {
+Program Loader::parseText(const std::string& text, const std::string& sourceFile) {
     Program program;
+    program.sourceFile = sourceFile;
     std::istringstream lines(text);
-    std::string line;
+    std::string rawLine;
     std::size_t lineNumber = 0;
     std::size_t instructionIndex = 0;
+    bool hasEntry = false;
 
-    while (std::getline(lines, line)) {
+    while (std::getline(lines, rawLine)) {
         ++lineNumber;
+        std::string line = rawLine;
         if (auto pos = line.find('#'); pos != std::string::npos) line.erase(pos);
         if (auto pos = line.find(';'); pos != std::string::npos) line.erase(pos);
+
+        std::size_t leadingSpaces = 0;
+        while (leadingSpaces < line.size() &&
+               std::isspace(static_cast<unsigned char>(line[leadingSpaces]))) {
+            ++leadingSpaces;
+        }
         line = trim(line);
         if (line.empty()) continue;
 
-        if (!line.empty() && line.front() == '.') {
+        std::size_t currentCol = leadingSpaces + 1;
+
+        if (line.front() == '.') {
             std::istringstream directive(line);
             std::string name;
             directive >> name;
             std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) {
                 return static_cast<char>(std::tolower(c));
             });
-            if (name == ".data") continue;
-            if (name == ".text") continue;
+            if (name == ".data" || name == ".text") {
+                std::string extra;
+                if (directive >> extra) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective,
+                                            "unexpected tokens after " + name,
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                continue;
+            }
             if (name == ".word" || name == ".constant") {
                 std::string symbol;
                 std::string valueText;
                 directive >> symbol >> valueText;
-                if (symbol.empty()) throw std::runtime_error("missing symbol at line " + std::to_string(lineNumber));
+                if (symbol.empty()) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective, "missing symbol name",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
                 if (symbol.back() == ':') symbol.pop_back();
+                if (!isValidIdentifier(symbol) || isRegisterToken(symbol)) {
+                    throw VmError(ErrorInfo{ErrorCode::DuplicateSymbol,
+                                            "invalid or reserved constant name '" + symbol + "'",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
                 std::string extra;
                 if (valueText.empty() || (directive >> extra)) {
-                    throw std::runtime_error("invalid constant declaration at line " +
-                                             std::to_string(lineNumber));
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective, "invalid constant declaration",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
                 }
-                std::int64_t value;
-                try {
-                    value = parseInteger(valueText);
-                } catch (const std::exception&) {
-                    throw std::runtime_error("invalid constant value at line " +
-                                             std::to_string(lineNumber));
-                }
-                if (!program.symbols.emplace(symbol, value).second) {
-                    throw std::runtime_error("duplicate symbol '" + symbol + "' at line " +
-                                             std::to_string(lineNumber));
+                std::int64_t val = parseInteger(valueText, sourceFile, lineNumber, currentCol);
+                if (!program.symbols.emplace(symbol, val).second) {
+                    throw VmError(ErrorInfo{ErrorCode::DuplicateSymbol,
+                                            "duplicate symbol '" + symbol + "'",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
                 }
             } else if (name == ".entry") {
+                if (hasEntry) {
+                    throw VmError(ErrorInfo{ErrorCode::DuplicateEntry,
+                                            "duplicate .entry directive",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
                 std::string label;
                 std::string extra;
                 if (!(directive >> label) || (directive >> extra)) {
-                    throw std::runtime_error("invalid entry declaration at line " +
-                                             std::to_string(lineNumber));
+                    throw VmError(ErrorInfo{ErrorCode::InvalidDirective, "invalid .entry declaration",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+                }
+                if (!isValidIdentifier(label)) {
+                    throw VmError(ErrorInfo{ErrorCode::InvalidLabel,
+                                            "invalid entry label name '" + label + "'",
+                                            sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
                 }
                 program.entryLabel = label;
+                hasEntry = true;
             } else {
-                throw std::runtime_error("unknown directive '" + name + "' at line " + std::to_string(lineNumber));
+                throw VmError(ErrorInfo{ErrorCode::InvalidDirective, "unknown directive '" + name + "'",
+                                        sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
             }
             continue;
         }
@@ -158,31 +334,66 @@ Program Loader::parseText(const std::string& text) {
         auto colon = line.find(':');
         if (colon != std::string::npos) {
             std::string label = trim(line.substr(0, colon));
-            if (label.empty()) throw std::runtime_error("empty label at line " + std::to_string(lineNumber));
+            if (label.empty() || !isValidIdentifier(label) || isRegisterToken(label)) {
+                throw VmError(ErrorInfo{ErrorCode::InvalidLabel,
+                                        "invalid label name '" + label + "'",
+                                        sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
+            }
             if (program.labels.count(label)) {
-                throw std::runtime_error("duplicate label '" + label + "' at line " + std::to_string(lineNumber));
+                throw VmError(ErrorInfo{ErrorCode::InvalidLabel,
+                                        "duplicate label '" + label + "'",
+                                        sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
             }
             program.labels[label] = instructionIndex;
-            line = trim(line.substr(colon + 1));
+            std::string afterColon = line.substr(colon + 1);
+            std::size_t afterTrim = 0;
+            while (afterTrim < afterColon.size() &&
+                   std::isspace(static_cast<unsigned char>(afterColon[afterTrim]))) {
+                ++afterTrim;
+            }
+            currentCol += colon + 1 + afterTrim;
+            line = trim(afterColon);
             if (line.empty()) continue;
         }
 
-        std::istringstream words(line);
-        std::string opcodeText;
-        words >> opcodeText;
-        std::string remainder;
-        std::getline(words, remainder);
+        std::size_t opcodeEnd = 0;
+        while (opcodeEnd < line.size() && !std::isspace(static_cast<unsigned char>(line[opcodeEnd]))) {
+            ++opcodeEnd;
+        }
+        std::string opcodeText = line.substr(0, opcodeEnd);
+        std::size_t remStart = opcodeEnd;
+        while (remStart < line.size() && std::isspace(static_cast<unsigned char>(line[remStart]))) {
+            ++remStart;
+        }
+        std::string remainder = line.substr(remStart);
 
         Instruction instruction;
         instruction.line = lineNumber;
-        instruction.opcode = opcodeFromName(opcodeText);
-        for (const auto& operandText : splitOperands(remainder)) {
-            instruction.operands.push_back(parseOperand(operandText));
+        instruction.column = currentCol;
+        try {
+            instruction.opcode = opcodeFromName(opcodeText);
+        } catch (const VmError& err) {
+            ErrorInfo info = err.info();
+            info.file = sourceFile;
+            info.line = lineNumber;
+            info.column = currentCol;
+            throw VmError(std::move(info));
+        }
+
+        for (const auto& slice : splitOperands(remainder, currentCol + remStart, sourceFile, lineNumber)) {
+            instruction.operands.push_back(parseOperand(slice, sourceFile, lineNumber));
         }
         program.instructions.push_back(std::move(instruction));
         ++instructionIndex;
     }
+
+    if (!program.entryLabel.empty()) {
+        auto it = program.labels.find(program.entryLabel);
+        if (it != program.labels.end()) {
+            program.entry = it->second;
+        }
+    }
     return program;
 }
 
-}
+} // namespace vm
