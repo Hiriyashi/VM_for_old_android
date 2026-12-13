@@ -18,7 +18,8 @@ enum class Opcode {
     Input, Print,
     Push, Pop,
     Call, CallIndirect, Ret,
-    Enter, Leave
+    Enter, Leave,
+    New, NewArr, GetF, PutF, AGet, ASet, Len, InstanceOf, CheckCast, Gc
 };
 
 struct Operand {
