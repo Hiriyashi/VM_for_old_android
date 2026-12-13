@@ -72,6 +72,7 @@ public:
     [[nodiscard]] const std::unordered_map<std::string, ObjectHeader*>& internedStrings() const noexcept {
         return interned_;
     }
+    void eraseFromLiveSet(const ObjectHeader* hdr) noexcept { liveSet_.erase(hdr); }
 
     void clear() noexcept;
 

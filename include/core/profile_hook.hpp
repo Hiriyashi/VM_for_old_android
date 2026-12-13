@@ -12,6 +12,7 @@ public:
     virtual void onCall(std::size_t targetPc, const std::string& label) = 0;
     virtual void onReturn() = 0;
     virtual void onStep(std::size_t pc) = 0;
+    virtual void onGcPause(std::uint64_t ns) { (void)ns; }
     virtual void onHalt() = 0;
 };
 
