@@ -237,7 +237,14 @@ int main(int argc, char** argv) {
         interpreter.setGcAtPc(gcAtPc);
         interpreter.setGcAfterSteps(gcAfter);
         interpreter.setAutoGc(!noAutoGc);
-        if ((gcAtPc.has_value() || gcAfter.has_value()) && program.stackMaps.empty()) {
+        const bool needsStackMaps = gcAtPc.has_value() || gcAfter.has_value() ||
+            std::any_of(program.instructions.begin(), program.instructions.end(),
+                        [](const vm::Instruction& inst) {
+                            return inst.opcode == vm::Opcode::Gc ||
+                                   inst.opcode == vm::Opcode::New ||
+                                   inst.opcode == vm::Opcode::NewArr;
+                        });
+        if (needsStackMaps && program.stackMaps.empty()) {
             vm::Verifier::verifyOrThrow(program);
         }
         interpreter.run(program);
