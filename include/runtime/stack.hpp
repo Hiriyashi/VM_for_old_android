@@ -8,9 +8,12 @@ namespace vm {
 
 class Stack {
 public:
+    static constexpr std::size_t kMaxDepth = 65536;
+
     void push(std::int64_t value);
     std::int64_t pop();
     std::int64_t top() const;
+    void clear() noexcept;
     [[nodiscard]] bool empty() const noexcept;
     [[nodiscard]] std::size_t size() const noexcept;
 private:

@@ -25,12 +25,14 @@ struct Operand {
     Type type = Type::Immediate;
     std::int64_t value = 0;
     std::string text;
+    std::size_t column = 0;
 };
 
 struct Instruction {
     Opcode opcode = Opcode::Nop;
     std::vector<Operand> operands;
     std::size_t line = 0;
+    std::size_t column = 0;
 };
 
 std::string opcodeName(Opcode opcode);
