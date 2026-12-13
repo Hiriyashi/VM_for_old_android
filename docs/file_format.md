@@ -24,8 +24,8 @@ Rules:
 - Instructions and operands are whitespace or comma separated.
 - Integer literals accept decimal and C++ integer prefixes (`0x10`, `0o10`, `0b10`).
 - `.text` and `.data` mark sections and are optional.
-- `.word name value` declares a named 64-bit constant.
-- `.entry label` selects the first instruction to execute.
+- `.word name value` (or `.constant name value`) declares a named 64-bit constant.
+- `.entry label` selects the first instruction to execute (at most once).
 - Without `.entry`, execution starts at the first instruction.
 
 The loader parses the source and reports unknown instruction names. The
