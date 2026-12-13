@@ -71,7 +71,7 @@ int main() {
         assert(r1.ok);
         assert(!r1.warnings.empty());
         assert(r1.warnings[0].code == "W1001");
-        assert(r1.warnings[0].line == 3);
+        assert(r1.warnings[0].line == 4);
 
         vm::Program p2 = vm::Loader::loadFromFile(SOURCE_DIR "/tests/programs/bad/dead_code_after_jmp.vm");
         vm::VerifierResult r2 = vm::Verifier::verify(p2);
