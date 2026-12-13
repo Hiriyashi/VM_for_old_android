@@ -29,6 +29,9 @@ enum class ErrorCode {
     UnknownLabelOrSymbol = 2004,
     EmptyProgram = 2005,
     InvalidFrameSize = 2006,
+    UndefinedWord = 2007,
+    CfgCallDepthError = 2008,
+    CfgFrameDepthError = 2009,
 
     // Runtime / Interpreter (E3xxx)
     PcOutOfRange = 3001,

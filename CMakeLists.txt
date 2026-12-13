@@ -18,12 +18,15 @@ add_library(vm_core STATIC
     src/core/isa.cpp
     src/core/loader.cpp
     src/core/interpreter.cpp
+    src/core/verifier.cpp
 )
 target_include_directories(vm_core PUBLIC include)
 target_link_libraries(vm_core PUBLIC vm_runtime)
 
 add_library(vm_tools STATIC
     src/tools/tracer.cpp
+    src/tools/debugger.cpp
+    src/tools/profiler.cpp
 )
 target_include_directories(vm_tools PUBLIC include)
 target_link_libraries(vm_tools PUBLIC vm_core)
