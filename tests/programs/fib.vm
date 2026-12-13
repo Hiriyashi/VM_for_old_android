@@ -1,0 +1,30 @@
+.entry start
+.text
+
+start:
+    MOV r0, 10
+    CALL fib
+    PRINT r0
+    HALT
+
+.func fib
+.local 2
+    ENTER 2
+    CMP r0, 1
+    JLE fib_base
+    PUSH r0
+    SUB r0, 1
+    CALL fib
+    MOV r1, r0
+    POP r0
+    PUSH r1
+    SUB r0, 2
+    CALL fib
+    POP r1
+    ADD r0, r1
+    LEAVE
+    RET
+fib_base:
+    LEAVE
+    RET
+.endfunc
