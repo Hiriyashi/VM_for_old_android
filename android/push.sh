@@ -20,12 +20,13 @@ if [ ! -f "$BUILD_DIR/vm_exec" ]; then
     exit 1
 fi
 
-adb shell "mkdir -p $REMOTE_DIR/examples $REMOTE_DIR/tests/programs"
+adb shell "mkdir -p $REMOTE_DIR/examples $REMOTE_DIR/tests/programs/bad $REMOTE_DIR/tests/debug-scripts"
 adb push "$BUILD_DIR/vm_exec" "$REMOTE_DIR/vm_exec"
 if [ -f "$BUILD_DIR/tests/vm_tests" ]; then
     adb push "$BUILD_DIR/tests/vm_tests" "$REMOTE_DIR/vm_tests"
 fi
 adb push examples/. "$REMOTE_DIR/examples/"
 adb push tests/programs/. "$REMOTE_DIR/tests/programs/"
+adb push tests/debug-scripts/. "$REMOTE_DIR/tests/debug-scripts/"
 adb shell "chmod +x $REMOTE_DIR/vm_exec"
 echo "pushed to $REMOTE_DIR"
