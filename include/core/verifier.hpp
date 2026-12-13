@@ -10,8 +10,10 @@
 namespace vm {
 
 struct VerifierWarning {
+    std::string code = "W1001";
     std::size_t pc = 0;
     std::size_t line = 0;
+    std::size_t column = 0;
     std::string message;
 };
 

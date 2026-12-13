@@ -43,3 +43,10 @@ All VM errors throw `vm::VmError` (derived from `std::runtime_error`) carrying `
 | `E3008` | `ReturnWithoutCall` | `RET` executed with an empty call stack |
 | `E3009` | `InstructionLimitExceeded` | Execution exceeded maximum step limit (`10,000,000`) |
 | `E3010` | `LeaveWithoutEnter` | `LEAVE` executed with no active frame |
+
+## W1xxx — Verifier Warnings
+
+| Code | Name | Description |
+|---|---|---|
+| `W1001` | `UnreachableAfterHalt` | Unreachable instruction following `HALT` |
+| `W1002` | `UnreachableAfterJump` | Unreachable instruction following `JMP` or dead block |
