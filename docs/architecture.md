@@ -3,8 +3,8 @@
 ## Layers
 
 - **`runtime/`** (`vm_runtime`): passive VM state (`VmState`), data stack (`Stack`), and explicit activation frames (`FrameStack`). Depends only on `core/error.hpp` for structured error throwing.
-- **`core/`** (`vm_core`): active execution and translation (`isa`, `loader`, `assembler`, `disassembler`, `interpreter`, `error`, `trace_sink`). Depends on `vm_runtime`.
-- **`tools/`** (`vm_tools`): developer/inspection tools (`Tracer` implementing `ITraceSink`). Depends on `vm_core` and `vm_runtime`.
+- **`core/`** (`vm_core`): active execution and translation (`isa`, `loader`, `assembler`, `disassembler`, `verifier`, `interpreter`, `error`, `trace_sink`, `debug_hook`, `profile_hook`). Depends on `vm_runtime`.
+- **`tools/`** (`vm_tools`): developer/inspection tools (`Tracer`, `Debugger`, `Profiler` implementing `ITraceSink`, `IDebugHook`, `IProfileHook`). Depends on `vm_core` and `vm_runtime`.
 
 ## Dependency Edges
 

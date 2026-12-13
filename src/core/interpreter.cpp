@@ -67,8 +67,10 @@ std::int64_t checkedMul(std::int64_t left, std::int64_t right) {
 
 } // namespace
 
-Interpreter::Interpreter(VmState& state, std::istream& input, std::ostream& output, ITraceSink* tracer)
-    : state_(state), input_(input), output_(output), tracer_(tracer) {}
+Interpreter::Interpreter(VmState& state, std::istream& input, std::ostream& output,
+                         ITraceSink* tracer, IDebugHook* debugger, IProfileHook* profiler)
+    : state_(state), input_(input), output_(output), tracer_(tracer),
+      debugger_(debugger), profiler_(profiler) {}
 
 std::size_t Interpreter::registerIndex(const Operand& operand) const {
     if (operand.type != Operand::Type::Register) {
@@ -190,6 +192,12 @@ void Interpreter::run(Program& program) {
         state_.pc = static_cast<std::int64_t>(it->second);
     }
 
+#ifndef WVM_NO_PROFILER
+    if (profiler_) {
+        profiler_->onStart(program.entryLabel.empty() ? "<entry>" : program.entryLabel);
+    }
+#endif
+
     const std::size_t limit = 10'000'000;
     while (!state_.halted) {
         if (state_.pc < 0 || state_.pc >= static_cast<std::int64_t>(program.instructions.size())) {
@@ -223,6 +231,16 @@ void Interpreter::run(Program& program) {
             });
         }
 
+        if (debugger_) {
+            if (!debugger_->beforeInstruction(instructionPc, instruction, program,
+                                              state_, frames_, callStack_)) {
+                state_.halted = true;
+                break;
+            }
+        }
+#ifndef WVM_NO_PROFILER
+        if (profiler_) profiler_->onStep(static_cast<std::size_t>(instructionPc));
+#endif
         if (tracer_) tracer_->trace(instructionPc, instruction, state_);
         ++state_.pc;
         try {
@@ -232,6 +250,10 @@ void Interpreter::run(Program& program) {
                 case Opcode::Halt:
                     state_.halted = true;
                     if (tracer_) tracer_->onHalt();
+                    if (debugger_) debugger_->onHalt();
+#ifndef WVM_NO_PROFILER
+                    if (profiler_) profiler_->onHalt();
+#endif
                     break;
                 case Opcode::Mov: {
                     expect(instruction, 2);
@@ -369,6 +391,9 @@ void Interpreter::run(Program& program) {
                         throw VmError(ErrorCode::StackOverflow, "call stack overflow");
                     }
                     callStack_.push_back(CallFrame{state_.pc, target.text});
+#ifndef WVM_NO_PROFILER
+                    if (profiler_) profiler_->onCall(it->second, target.text);
+#endif
                     state_.pc = static_cast<std::int64_t>(it->second);
                     break;
                 }
@@ -389,6 +414,9 @@ void Interpreter::run(Program& program) {
                         targetLabel = "pc:" + std::to_string(targetPc);
                     }
                     callStack_.push_back(CallFrame{state_.pc, targetLabel});
+#ifndef WVM_NO_PROFILER
+                    if (profiler_) profiler_->onCall(static_cast<std::size_t>(targetPc), targetLabel);
+#endif
                     state_.pc = targetPc;
                     break;
                 }
@@ -399,6 +427,9 @@ void Interpreter::run(Program& program) {
                     }
                     state_.pc = callStack_.back().returnPc;
                     callStack_.pop_back();
+#ifndef WVM_NO_PROFILER
+                    if (profiler_) profiler_->onReturn();
+#endif
                     break;
                 case Opcode::Enter: {
                     expect(instruction, 1);
@@ -430,6 +461,7 @@ void Interpreter::run(Program& program) {
             if (info.callStack.empty()) info.callStack = buildCallStackNames(program, instructionPc);
             VmError enriched(std::move(info));
             if (tracer_) tracer_->onError(enriched.what());
+            if (debugger_) debugger_->onError(enriched);
             throw enriched;
         } catch (const std::exception& error) {
             VmError enriched(ErrorInfo{
@@ -443,6 +475,7 @@ void Interpreter::run(Program& program) {
                 buildCallStackNames(program, instructionPc)
             });
             if (tracer_) tracer_->onError(enriched.what());
+            if (debugger_) debugger_->onError(enriched);
             throw enriched;
         }
     }

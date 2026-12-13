@@ -1,0 +1,4 @@
+.entry start
+start:
+    ADD r0, r16
+    HALT

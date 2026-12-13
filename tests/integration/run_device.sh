@@ -26,3 +26,11 @@ for prog in examples/loop.vm examples/functions.vm tests/programs/*.vm; do
     fi
     echo "OK: $prog"
 done
+
+for bad in tests/programs/bad/*.vm; do
+    if adb shell "$REMOTE_DIR/vm_exec --verify $REMOTE_DIR/$bad" >/dev/null 2>&1; then
+        echo "UNEXPECTED PASS on bad program: $bad"
+        exit 1
+    fi
+    echo "OK (rejected): $bad"
+done

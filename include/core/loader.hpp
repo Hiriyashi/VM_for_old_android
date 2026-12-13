@@ -19,11 +19,21 @@ struct FunctionMeta {
     bool closed = false;
 };
 
+struct StackMapEntry {
+    std::size_t pc = 0;
+    std::uint16_t liveRegisterMask = 0;
+    bool isBackEdge = false;
+};
+
+using StackMapTable = std::unordered_map<std::size_t, StackMapEntry>;
+
 struct Program {
     std::vector<Instruction> instructions;
     std::unordered_map<std::string, std::size_t> labels;
     std::unordered_map<std::string, std::int64_t> symbols;
+    std::unordered_map<std::string, std::size_t> symbolLines;
     std::vector<FunctionMeta> functions;
+    StackMapTable stackMaps;
     std::size_t entry = 0;
     std::string entryLabel;
     std::string sourceFile;

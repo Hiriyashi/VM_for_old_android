@@ -1,0 +1,6 @@
+.entry start
+start:
+    JMP done
+    MOV r0, 99
+done:
+    HALT

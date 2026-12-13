@@ -1,0 +1,4 @@
+.entry start
+start:
+    LOAD r0, [4096]
+    HALT

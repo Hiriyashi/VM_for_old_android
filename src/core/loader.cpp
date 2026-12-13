@@ -306,6 +306,7 @@ Program Loader::parseText(const std::string& text, const std::string& sourceFile
                                             "duplicate symbol '" + symbol + "'",
                                             sourceFile, lineNumber, currentCol, std::nullopt, {}, {}});
                 }
+                program.symbolLines[symbol] = lineNumber;
             } else if (name == ".entry") {
                 if (hasEntry) {
                     throw VmError(ErrorInfo{ErrorCode::DuplicateEntry,

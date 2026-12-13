@@ -21,6 +21,9 @@ cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=
 
 ```bash
 ./build/vm_exec examples/loop.vm
+./build/vm_exec --verify tests/programs/fib.vm
+./build/vm_exec --debug-script tests/debug-scripts/fib_break.txt tests/programs/fib.vm
+./build/vm_exec --profile=instrument --profile-out fib_profile.json tests/programs/fib.vm
 ./build/vm_exec --trace examples/functions.vm
 WVM_TRACE=1 ./build/vm_exec tests/programs/fib.vm
 ./build/vm_exec --assemble [--strict] examples/functions.vm [output.vm]

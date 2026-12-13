@@ -1,0 +1,4 @@
+.entry start
+start:
+    LEAVE
+    HALT

@@ -2,19 +2,25 @@
 #include "core/disassembler.hpp"
 #include "core/interpreter.hpp"
 #include "core/loader.hpp"
+#include "core/verifier.hpp"
 #include "runtime/vm_state.hpp"
+#include "tools/debugger.hpp"
+#include "tools/profiler.hpp"
 #include "tools/tracer.hpp"
 
+#include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <string>
 
 namespace {
 
 void printUsage() {
     std::cerr << "Usage:\n"
-              << "  vm_exec [--trace] <program.vm>\n"
+              << "  vm_exec [--trace] [--verify] [--debug | --debug-script <file>]\n"
+              << "          [--profile[=sampling|instrument]] [--profile-out <file>] <program.vm>\n"
               << "  vm_exec --assemble [--strict] <source.asm> [output.asm]\n"
               << "  vm_exec --disassemble <program.vm>\n";
 }
@@ -68,24 +74,117 @@ int main(int argc, char** argv) {
     }
 
     bool traceEnabled = envTraceEnabled();
+    bool verifyEnabled = false;
+    bool debugEnabled = false;
+    std::string debugScriptPath;
+    bool profileEnabled = false;
+    vm::Profiler::Mode profileMode = vm::Profiler::Mode::Sampling;
+    std::string profileOutPath;
     const char* programPath = nullptr;
-    if (argc == 2) {
-        programPath = argv[1];
-    } else if (argc == 3 && std::string(argv[1]) == "--trace") {
-        traceEnabled = true;
-        programPath = argv[2];
-    } else {
+
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--trace") {
+            traceEnabled = true;
+        } else if (arg == "--verify") {
+            verifyEnabled = true;
+        } else if (arg == "--debug") {
+            debugEnabled = true;
+        } else if (arg == "--debug-script") {
+            if (i + 1 >= argc) {
+                printUsage();
+                return 1;
+            }
+            debugEnabled = true;
+            debugScriptPath = argv[++i];
+        } else if (arg == "--profile" || arg == "--profile=sampling") {
+            profileEnabled = true;
+            profileMode = vm::Profiler::Mode::Sampling;
+        } else if (arg == "--profile=instrument") {
+            profileEnabled = true;
+            profileMode = vm::Profiler::Mode::Instrumentation;
+        } else if (arg == "--profile-out") {
+            if (i + 1 >= argc) {
+                printUsage();
+                return 1;
+            }
+            profileEnabled = true;
+            profileOutPath = argv[++i];
+        } else if (!arg.empty() && arg[0] == '-') {
+            printUsage();
+            return 1;
+        } else if (programPath == nullptr) {
+            programPath = argv[i];
+        } else {
+            printUsage();
+            return 1;
+        }
+    }
+
+    if (programPath == nullptr) {
         printUsage();
         return 1;
     }
 
     try {
-        vm::Program program = vm::Assembler::assembleFile(programPath);
+        const auto loadStart = std::chrono::steady_clock::now();
+        vm::Program program = vm::Loader::loadFromFile(programPath);
+        const auto loadEnd = std::chrono::steady_clock::now();
+        const auto loadNs = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(loadEnd - loadStart).count());
+
+        std::uint64_t verifyNs = 0;
+        if (verifyEnabled) {
+            const auto verifyStart = std::chrono::steady_clock::now();
+            vm::Verifier::verifyOrThrow(program);
+            const auto verifyEnd = std::chrono::steady_clock::now();
+            verifyNs = static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(verifyEnd - verifyStart).count());
+        } else {
+            program = vm::Assembler::assembleFile(programPath);
+        }
+
         vm::VmState state;
         state.symbols = program.symbols;
         vm::Tracer tracer;
-        vm::Interpreter interpreter(state, std::cin, std::cout, traceEnabled ? &tracer : nullptr);
+        std::unique_ptr<std::ifstream> scriptStream;
+        std::unique_ptr<vm::Debugger> debugger;
+        if (debugEnabled) {
+            if (!debugScriptPath.empty()) {
+                scriptStream = std::make_unique<std::ifstream>(debugScriptPath);
+                if (!*scriptStream) {
+                    throw std::runtime_error("cannot open debug script: " + debugScriptPath);
+                }
+                debugger = std::make_unique<vm::Debugger>(
+                    *scriptStream, std::cout, false, traceEnabled ? &tracer : nullptr);
+            } else {
+                debugger = std::make_unique<vm::Debugger>(
+                    std::cin, std::cout, true, traceEnabled ? &tracer : nullptr);
+            }
+        }
+
+        std::unique_ptr<vm::Profiler> profiler;
+        if (profileEnabled) {
+            profiler = std::make_unique<vm::Profiler>(program, profileMode);
+            profiler->setLoadTimeNs(loadNs);
+            profiler->setVerifyTimeNs(verifyNs);
+        }
+
+        vm::Interpreter interpreter(state, std::cin, std::cout,
+                                    traceEnabled ? &tracer : nullptr,
+                                    debugger.get(),
+                                    profiler.get());
         interpreter.run(program);
+
+        if (profiler) {
+            if (!profileOutPath.empty()) {
+                std::ofstream out(profileOutPath);
+                if (!out) throw std::runtime_error("cannot open profile output: " + profileOutPath);
+                out << profiler->formatJson();
+            } else {
+                std::cerr << profiler->formatSummary();
+            }
+        }
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "VM error: " << error.what() << '\n';
