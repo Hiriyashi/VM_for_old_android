@@ -5,10 +5,12 @@
 
 namespace vm {
 
-Profiler::Profiler(const Program& program, Mode mode, std::uint64_t sampleIntervalMs)
+Profiler::Profiler(const Program& program, Mode mode, std::uint64_t sampleIntervalMs,
+                   bool deterministic)
     : program_(program),
       mode_(mode),
       sampleIntervalNs_(sampleIntervalMs * 1'000'000ULL),
+      deterministic_(deterministic),
       lastSampleTime_(std::chrono::steady_clock::now()) {}
 
 std::string Profiler::labelForPc(std::size_t pc) const {
@@ -133,10 +135,12 @@ std::string Profiler::formatJson() const {
     std::ostringstream out;
     out << "{\n";
     out << "  \"mode\": \"" << (mode_ == Mode::Instrumentation ? "instrument" : "sampling") << "\",\n";
-    out << "  \"load_time_ns\": " << loadTimeNs_ << ",\n";
-    out << "  \"verify_time_ns\": " << verifyTimeNs_ << ",\n";
+    if (!deterministic_) {
+        out << "  \"load_time_ns\": " << loadTimeNs_ << ",\n";
+        out << "  \"verify_time_ns\": " << verifyTimeNs_ << ",\n";
+        out << "  \"gc_pause_ns\": " << gcPauseNs_ << ",\n";
+    }
     out << "  \"alloc_count\": " << allocCount_ << ",\n";
-    out << "  \"gc_pause_ns\": " << gcPauseNs_ << ",\n";
     out << "  \"functions\": [\n";
     const auto res = results();
     for (std::size_t i = 0; i < res.size(); ++i) {
@@ -144,9 +148,12 @@ std::string Profiler::formatJson() const {
         out << "    {\"label\": \"" << fp.label << "\", \"calls\": " << fp.callCount
             << ", \"self_steps\": " << fp.selfSteps
             << ", \"inclusive_steps\": " << fp.inclusiveSteps
-            << ", \"samples\": " << fp.sampleHits
-            << ", \"self_ns\": " << fp.selfNs
-            << ", \"inclusive_ns\": " << fp.inclusiveNs << "}";
+            << ", \"samples\": " << fp.sampleHits;
+        if (!deterministic_) {
+            out << ", \"self_ns\": " << fp.selfNs
+                << ", \"inclusive_ns\": " << fp.inclusiveNs;
+        }
+        out << "}";
         if (i + 1 < res.size()) out << ',';
         out << '\n';
     }

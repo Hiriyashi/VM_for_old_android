@@ -78,6 +78,7 @@ int main(int argc, char** argv) {
     bool debugEnabled = false;
     std::string debugScriptPath;
     bool profileEnabled = false;
+    bool profileDeterministic = false;
     vm::Profiler::Mode profileMode = vm::Profiler::Mode::Sampling;
     std::string profileOutPath;
     const char* programPath = nullptr;
@@ -100,9 +101,13 @@ int main(int argc, char** argv) {
         } else if (arg == "--profile" || arg == "--profile=sampling") {
             profileEnabled = true;
             profileMode = vm::Profiler::Mode::Sampling;
+        } else if (arg == "--profile=off") {
+            profileEnabled = false;
         } else if (arg == "--profile=instrument") {
             profileEnabled = true;
             profileMode = vm::Profiler::Mode::Instrumentation;
+        } else if (arg == "--profile-deterministic") {
+            profileDeterministic = true;
         } else if (arg == "--profile-out") {
             if (i + 1 >= argc) {
                 printUsage();
@@ -176,7 +181,7 @@ int main(int argc, char** argv) {
 
         std::unique_ptr<vm::Profiler> profiler;
         if (profileEnabled) {
-            profiler = std::make_unique<vm::Profiler>(program, profileMode);
+            profiler = std::make_unique<vm::Profiler>(program, profileMode, 1, profileDeterministic);
             profiler->setLoadTimeNs(loadNs);
             profiler->setVerifyTimeNs(verifyNs);
         }

@@ -26,8 +26,9 @@ public:
     enum class Mode { Sampling, Instrumentation };
 
     explicit Profiler(const Program& program, Mode mode = Mode::Sampling,
-                      std::uint64_t sampleIntervalMs = 1);
+                      std::uint64_t sampleIntervalMs = 1, bool deterministic = false);
 
+    void setDeterministic(bool enabled) noexcept { deterministic_ = enabled; }
     void setLoadTimeNs(std::uint64_t ns) noexcept { loadTimeNs_ = ns; }
     void setVerifyTimeNs(std::uint64_t ns) noexcept { verifyTimeNs_ = ns; }
 
@@ -51,6 +52,7 @@ private:
     const Program& program_;
     Mode mode_;
     std::uint64_t sampleIntervalNs_;
+    bool deterministic_ = false;
     std::uint64_t loadTimeNs_ = 0;
     std::uint64_t verifyTimeNs_ = 0;
     std::uint64_t allocCount_ = 0;
