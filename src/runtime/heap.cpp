@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
 
 #ifdef __ANDROID__
 #include <sys/mman.h>
@@ -92,8 +93,40 @@ Heap::~Heap() {
 }
 
 void* Heap::allocate(std::size_t size, std::size_t alignment) {
+    if (size == 0) {
+        throw VmError(ErrorCode::InvalidOperand, "heap allocation size must be positive");
+    }
     if (alignment == 0 || (alignment & (alignment - 1)) != 0) {
         alignment = 8;
+    }
+    for (std::size_t i = 0; i < freeBlocks_.size(); ++i) {
+        const FreeBlock block = freeBlocks_[i];
+        if (block.offset > std::numeric_limits<std::size_t>::max() - (alignment - 1)) continue;
+        const std::size_t aligned = (block.offset + alignment - 1) & ~(alignment - 1);
+        if (aligned < block.offset || aligned > block.offset + block.size ||
+            size > block.offset + block.size - aligned) {
+            continue;
+        }
+
+        std::vector<FreeBlock> updated = freeBlocks_;
+        updated.erase(updated.begin() + static_cast<std::ptrdiff_t>(i));
+        if (aligned > block.offset) {
+            updated.push_back({block.offset, aligned - block.offset});
+        }
+        const std::size_t allocationEnd = aligned + size;
+        const std::size_t blockEnd = block.offset + block.size;
+        if (allocationEnd < blockEnd) {
+            updated.push_back({allocationEnd, blockEnd - allocationEnd});
+        }
+        freeBlocks_.swap(updated);
+        used_ += size;
+        peak_ = std::max(peak_, used_);
+        ++objectCount_;
+        return arena_ + aligned;
+    }
+
+    if (cursor_ > std::numeric_limits<std::size_t>::max() - (alignment - 1)) {
+        throw VmError(ErrorCode::OutOfMemory, "heap alignment overflow");
     }
     const std::size_t aligned = (cursor_ + alignment - 1) & ~(alignment - 1);
     if (size > capacity_ || aligned > capacity_ - size) {
@@ -109,20 +142,48 @@ void* Heap::allocate(std::size_t size, std::size_t alignment) {
     return ptr;
 }
 
-void Heap::recordFree(std::size_t size) noexcept {
+void Heap::recordFree(const void* ptr, std::size_t size) {
+    if (arena_ == nullptr || ptr == nullptr || size == 0) return;
+    const auto address = reinterpret_cast<std::uintptr_t>(ptr);
+    const auto base = reinterpret_cast<std::uintptr_t>(arena_);
+    if (address < base || address - base > cursor_ || size > cursor_ - (address - base)) return;
+
+    const std::size_t offset = static_cast<std::size_t>(address - base);
+    for (const FreeBlock& block : freeBlocks_) {
+        if (offset < block.offset + block.size && block.offset < offset + size) return;
+    }
+    std::vector<FreeBlock> updated = freeBlocks_;
+    updated.push_back({offset, size});
+    std::sort(updated.begin(), updated.end(),
+              [](const FreeBlock& left, const FreeBlock& right) {
+                  return left.offset < right.offset;
+              });
+    for (std::size_t i = 1; i < updated.size();) {
+        FreeBlock& previous = updated[i - 1];
+        const FreeBlock current = updated[i];
+        if (previous.offset + previous.size >= current.offset) {
+            const std::size_t end = std::max(previous.offset + previous.size,
+                                             current.offset + current.size);
+            previous.size = end - previous.offset;
+            updated.erase(updated.begin() + static_cast<std::ptrdiff_t>(i));
+        } else {
+            ++i;
+        }
+    }
+    freeBlocks_.swap(updated);
     if (used_ >= size) {
         used_ -= size;
     } else {
         used_ = 0;
     }
-    if (objectCount_ > 0) {
-        --objectCount_;
-    }
+    if (objectCount_ > 0) --objectCount_;
 }
 
 void Heap::reset() noexcept {
     cursor_ = 0;
+    freeBlocks_.clear();
     used_ = 0;
+    peak_ = 0;
     objectCount_ = 0;
 }
 

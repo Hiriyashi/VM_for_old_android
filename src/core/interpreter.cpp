@@ -205,6 +205,7 @@ void Interpreter::run(Program& program) {
 #endif
 
     const std::size_t limit = 10'000'000;
+    bool gcAfterTriggered = false;
     while (!state_.halted) {
         if (state_.pc < 0 || state_.pc >= static_cast<std::int64_t>(program.instructions.size())) {
             throw VmError(ErrorInfo{
@@ -239,7 +240,7 @@ void Interpreter::run(Program& program) {
 
         if (debugger_) {
             if (!debugger_->beforeInstruction(instructionPc, instruction, program,
-                                              state_, frames_, callStack_)) {
+                                              state_, frames_, heap_.stats(), callStack_)) {
                 state_.halted = true;
                 break;
             }
@@ -248,10 +249,15 @@ void Interpreter::run(Program& program) {
         if (profiler_) profiler_->onStep(static_cast<std::size_t>(instructionPc));
 #endif
         if (tracer_) tracer_->trace(instructionPc, instruction, state_);
-        if ((gcAtPc_.has_value() && *gcAtPc_ == instructionPc) ||
-            (gcAfterSteps_.has_value() && *gcAfterSteps_ == steps_)) {
+        const bool gcAfterDue = gcAfterSteps_.has_value() &&
+                                !gcAfterTriggered && steps_ > *gcAfterSteps_;
+        const bool gcAfterSafepoint = gcAfterDue &&
+                                      program.stackMaps.contains(static_cast<std::size_t>(instructionPc));
+        const bool gcAtRequestedPc = gcAtPc_.has_value() && *gcAtPc_ == instructionPc;
+        if ((gcAtRequestedPc || gcAfterSafepoint) && instruction.opcode != Opcode::Gc) {
             gc_.collect(heap_, objects_, state_, program.stackMaps,
-                        static_cast<std::size_t>(instructionPc), handles_, frames_, profiler_);
+                        static_cast<std::size_t>(instructionPc), handles_, frames_, stack_, profiler_);
+            if (gcAfterSafepoint) gcAfterTriggered = true;
         }
         ++state_.pc;
         try {
@@ -568,8 +574,9 @@ void Interpreter::run(Program& program) {
                 }
                 case Opcode::Gc: {
                     expect(instruction, 0);
+                    if (gcAfterSafepoint) gcAfterTriggered = true;
                     gc_.collect(heap_, objects_, state_, program.stackMaps,
-                                static_cast<std::size_t>(instructionPc), handles_, frames_, profiler_);
+                                static_cast<std::size_t>(instructionPc), handles_, frames_, stack_, profiler_);
                     break;
                 }
             }

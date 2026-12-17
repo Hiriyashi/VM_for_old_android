@@ -37,5 +37,9 @@ target_link_libraries(vm_tools PUBLIC vm_core)
 add_executable(vm_exec src/main.cpp)
 target_link_libraries(vm_exec PRIVATE vm_core vm_tools)
 
+add_executable(vm_bench bench/vm_bench.cpp)
+target_link_libraries(vm_bench PRIVATE vm_core)
+target_compile_definitions(vm_bench PRIVATE WVM_BUILD_TYPE="$<CONFIG>")
+
 enable_testing()
 add_subdirectory(tests)

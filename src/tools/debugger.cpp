@@ -47,6 +47,7 @@ bool Debugger::hitsBreakpoint(std::int64_t pc, const Instruction& inst, const Pr
 
 bool Debugger::beforeInstruction(std::int64_t pc, const Instruction& inst, const Program& prog,
                                  const VmState& state, const FrameStack& frames,
+                                 const HeapStats& heapStats,
                                  const std::vector<CallFrame>& callStack) {
     bool shouldStop = hitsBreakpoint(pc, inst, prog);
     if (!shouldStop) {
@@ -71,11 +72,12 @@ bool Debugger::beforeInstruction(std::int64_t pc, const Instruction& inst, const
 
     cmdOut_ << "STOP pc=" << pc << " line=" << inst.line << " "
             << Disassembler::formatInstruction(inst) << '\n';
-    return runCommandLoop(pc, inst, prog, state, frames, callStack);
+    return runCommandLoop(pc, inst, prog, state, frames, heapStats, callStack);
 }
 
 bool Debugger::runCommandLoop(std::int64_t pc, const Instruction& inst, const Program& prog,
                               const VmState& state, const FrameStack& frames,
+                              const HeapStats& heapStats,
                               const std::vector<CallFrame>& callStack) {
     (void)pc;
     (void)inst;
@@ -197,7 +199,11 @@ bool Debugger::runCommandLoop(std::int64_t pc, const Instruction& inst, const Pr
                     cmdOut_ << '\n';
                 }
             } else if (sub == "heap") {
-                cmdOut_ << "HEAP stub (Stage 4)\n";
+                cmdOut_ << "HEAP used=" << heapStats.usedBytes
+                        << " free=" << heapStats.freeBytes
+                        << " capacity=" << heapStats.capacityBytes
+                        << " peak=" << heapStats.peakBytes
+                        << " objects=" << heapStats.objectCount << '\n';
             } else if (sub == "trace") {
                 if (tracer_) {
                     tracer_->dump(cmdOut_);

@@ -7,3 +7,9 @@ premake/
 *.obj
 *.so
 *.a
+
+# Local defense-preparation materials; public docs/ru pages remain trackable.
+docs/ru/vm-lectures.md
+docs/ru/presentation-script.md
+docs/ru/presentation-qa.md
+docs/ru/grading-demo-checklist.md

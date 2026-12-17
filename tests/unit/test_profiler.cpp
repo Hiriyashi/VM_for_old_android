@@ -4,7 +4,6 @@
 #include "tools/profiler.hpp"
 
 #include <cassert>
-#include <chrono>
 #include <iostream>
 #include <sstream>
 
@@ -20,6 +19,17 @@ int main() {
 
         assert(out.str() == "55\n");
         assert(profiler.hotLabel() == "fib");
+        const auto profiles = profiler.results();
+        bool checkedRecursiveTiming = false;
+        for (const auto& function : profiles) {
+            if (function.label == "fib") {
+                assert(function.selfNs < function.inclusiveNs);
+                assert(function.selfSteps < function.inclusiveSteps);
+                assert(function.callCount > 1);
+                checkedRecursiveTiming = true;
+            }
+        }
+        assert(checkedRecursiveTiming);
 
         const std::string json = profiler.formatJson();
         assert(json.find("\"mode\": \"instrument\"") != std::string::npos);
@@ -27,31 +37,14 @@ int main() {
         assert(json.find("\"functions\": [") != std::string::npos);
     }
 
-    // 2. Disabled profiler (nullptr) overhead within 20% tolerance
+    // 2. A disabled profiler does not change program behavior.
     {
         vm::Program prog = vm::Assembler::assembleFile(SOURCE_DIR "/examples/loop.vm");
-        constexpr int kRuns = 2000;
-        auto runBatch = [&]() {
-            const auto t0 = std::chrono::steady_clock::now();
-            for (int i = 0; i < kRuns; ++i) {
-                vm::VmState state;
-                std::ostringstream out;
-                vm::Interpreter vm(state, std::cin, out, nullptr, nullptr, nullptr);
-                vm.run(prog);
-                assert(out.str() == "32\n");
-            }
-            const auto t1 = std::chrono::steady_clock::now();
-            return std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count();
-        };
-        const auto baseNs = runBatch();
-        const auto offNs = runBatch();
-        if (baseNs < 5'000'000) {
-            std::cout << "SKIP overhead check: timer resolution too coarse\n";
-        } else {
-            const double diff = static_cast<double>(offNs > baseNs ? offNs - baseNs : baseNs - offNs);
-            const double ratio = diff / static_cast<double>(baseNs);
-            assert(ratio <= 0.25);
-        }
+        vm::VmState state;
+        std::ostringstream out;
+        vm::Interpreter vm(state, std::cin, out, nullptr, nullptr, nullptr);
+        vm.run(prog);
+        assert(out.str() == "32\n");
     }
 
     // 3. Instrumentation + deterministic mode produces byte-identical JSON across runs

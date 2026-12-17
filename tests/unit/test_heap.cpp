@@ -46,5 +46,32 @@ int main() {
         assert(ht.roots().size() == 1);
     }
 
+    // 4. Freed storage is reusable and accounting remains consistent.
+    {
+        vm::Heap heap(128);
+        void* first = heap.allocate(32, 8);
+        (void)heap.allocate(24, 8);
+        heap.recordFree(first, 32);
+        heap.recordFree(first, 32);
+        assert(heap.stats().usedBytes == 24);
+        assert(heap.stats().objectCount == 1);
+        void* reused = heap.allocate(16, 8);
+        assert(reused == first);
+        assert(heap.stats().usedBytes == 40);
+        assert(heap.stats().objectCount == 2);
+    }
+
+    // 5. Zero-sized allocation is rejected instead of returning an invalid arena pointer.
+    {
+        vm::Heap heap(0);
+        bool rejected = false;
+        try {
+            (void)heap.allocate(0);
+        } catch (const vm::VmError& error) {
+            rejected = error.code() == vm::ErrorCode::InvalidOperand;
+        }
+        assert(rejected);
+    }
+
     return 0;
 }

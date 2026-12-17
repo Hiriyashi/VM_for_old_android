@@ -27,6 +27,7 @@ public:
 
     bool beforeInstruction(std::int64_t pc, const Instruction& inst, const Program& prog,
                            const VmState& state, const FrameStack& frames,
+                           const HeapStats& heapStats,
                            const std::vector<CallFrame>& callStack) override;
     void onError(const VmError& err) override;
     void onHalt() override;
@@ -46,6 +47,7 @@ private:
     bool hitsBreakpoint(std::int64_t pc, const Instruction& inst, const Program& prog) const;
     bool runCommandLoop(std::int64_t pc, const Instruction& inst, const Program& prog,
                         const VmState& state, const FrameStack& frames,
+                        const HeapStats& heapStats,
                         const std::vector<CallFrame>& callStack);
 };
 

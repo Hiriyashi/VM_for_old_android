@@ -2,6 +2,7 @@
 #include "core/error.hpp"
 
 #include <cstring>
+#include <limits>
 #include <utility>
 
 namespace vm {
@@ -47,6 +48,10 @@ ObjectHeader* ObjectRegistry::allocateInstance(Heap& heap, std::uint32_t classId
     if (cls == nullptr) {
         throw VmError(ErrorCode::ClassCast, "unknown class id: " + std::to_string(classId));
     }
+    if (cls->totalFields > (std::numeric_limits<std::uint32_t>::max() - sizeof(ObjectHeader)) /
+                               sizeof(std::int64_t)) {
+        throw VmError(ErrorCode::OutOfMemory, "instance size exceeds supported object size");
+    }
     const std::size_t totalSize = sizeof(ObjectHeader) + cls->totalFields * sizeof(std::int64_t);
     void* mem = heap.allocate(totalSize, alignof(ObjectHeader));
     auto* hdr = new (mem) ObjectHeader();
@@ -63,6 +68,10 @@ ObjectHeader* ObjectRegistry::allocateInstance(Heap& heap, std::uint32_t classId
 }
 
 ObjectHeader* ObjectRegistry::allocateArray(Heap& heap, std::size_t length) {
+    if (length > (std::numeric_limits<std::uint32_t>::max() - sizeof(ObjectHeader)) /
+                     sizeof(std::int64_t)) {
+        throw VmError(ErrorCode::OutOfMemory, "array size exceeds supported object size");
+    }
     const std::size_t totalSize = sizeof(ObjectHeader) + length * sizeof(std::int64_t);
     void* mem = heap.allocate(totalSize, alignof(ObjectHeader));
     auto* hdr = new (mem) ObjectHeader();
@@ -82,6 +91,9 @@ ObjectHeader* ObjectRegistry::internString(Heap& heap, const std::string& text) 
     auto it = interned_.find(text);
     if (it != interned_.end()) {
         return it->second;
+    }
+    if (text.size() >= std::numeric_limits<std::uint32_t>::max() - sizeof(ObjectHeader)) {
+        throw VmError(ErrorCode::OutOfMemory, "string size exceeds supported object size");
     }
     const std::size_t totalSize = sizeof(ObjectHeader) + text.size() + 1;
     void* mem = heap.allocate(totalSize, alignof(ObjectHeader));
@@ -118,9 +130,12 @@ bool ObjectRegistry::isLiveObject(std::int64_t ref) const noexcept {
 }
 
 void ObjectRegistry::clear() noexcept {
+    classes_.clear();
+    classByName_.clear();
     objects_.clear();
     liveSet_.clear();
     interned_.clear();
+    nextHash_ = 1;
 }
 
 } // namespace vm

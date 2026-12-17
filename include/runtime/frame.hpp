@@ -37,6 +37,7 @@ public:
 
     [[nodiscard]] std::int64_t getLocal(std::size_t index) const;
     void setLocal(std::size_t index, std::int64_t value);
+    [[nodiscard]] const std::vector<std::int64_t>& localValues() const noexcept { return locals_; }
 
 private:
     std::vector<Frame> frames_;

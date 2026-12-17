@@ -24,6 +24,7 @@ int main() {
         assert(progOut.str() == "55\n");
         assert(dbgOut.str().find("BP 1 set") != std::string::npos);
         assert(dbgOut.str().find("REGS r0=10") != std::string::npos);
+        assert(dbgOut.str().find("HEAP used=0 free=") != std::string::npos);
         assert(dbgOut.str().find("HALTED") != std::string::npos);
     }
 

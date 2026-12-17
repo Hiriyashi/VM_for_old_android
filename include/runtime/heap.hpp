@@ -42,7 +42,7 @@ public:
     Heap& operator=(const Heap&) = delete;
 
     [[nodiscard]] void* allocate(std::size_t size, std::size_t alignment = 8);
-    void recordFree(std::size_t size) noexcept;
+    void recordFree(const void* ptr, std::size_t size);
     void reset() noexcept;
 
     [[nodiscard]] HeapStats stats() const noexcept;
@@ -54,6 +54,11 @@ private:
     std::uint8_t* arena_ = nullptr;
     std::size_t capacity_ = 0;
     std::size_t cursor_ = 0;
+    struct FreeBlock {
+        std::size_t offset;
+        std::size_t size;
+    };
+    std::vector<FreeBlock> freeBlocks_;
     std::size_t used_ = 0;
     std::size_t peak_ = 0;
     std::size_t objectCount_ = 0;

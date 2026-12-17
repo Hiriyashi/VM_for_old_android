@@ -3,5 +3,6 @@ break fib
 continue
 info regs
 info frames
+info heap
 delete 1
 continue

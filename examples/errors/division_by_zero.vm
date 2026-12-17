@@ -1,0 +1,7 @@
+.entry main
+
+main:
+    MOV r0, 10
+    DIV r0, 0
+    PRINT r0
+    HALT

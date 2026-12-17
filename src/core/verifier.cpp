@@ -1,8 +1,9 @@
 #include "core/verifier.hpp"
 #include "runtime/vm_state.hpp"
 
+#include <algorithm>
 #include <queue>
-#include <unordered_set>
+#include <cctype>
 
 namespace vm {
 
@@ -17,6 +18,19 @@ bool isBranchOpcode(Opcode op) {
 bool isRegister(const Operand& op) {
     return op.type == Operand::Type::Register && op.value >= 0 &&
            static_cast<std::size_t>(op.value) < kRegisterCount;
+}
+
+bool isRegisterName(const std::string& text) {
+    return text.size() >= 2 && (text[0] == 'r' || text[0] == 'R') &&
+        std::all_of(text.begin() + 1, text.end(), [](unsigned char c) {
+            return std::isdigit(c) != 0;
+        });
+}
+
+bool isValueOperand(const Operand& op) {
+    return op.type == Operand::Type::Register || op.type == Operand::Type::Immediate ||
+        op.type == Operand::Type::Label || op.type == Operand::Type::Symbol ||
+        op.type == Operand::Type::Memory;
 }
 
 VerifierResult fail(ErrorCode code, std::string msg, const Program& prog,
@@ -146,6 +160,39 @@ VerifierResult Verifier::verify(const Program& program, ImportResolver importHoo
                                 program, inst.line, op.column, static_cast<std::int64_t>(pc));
                 }
             }
+            if (op.type == Operand::Type::Label && !program.labels.count(op.text) &&
+                !program.symbols.count(op.text)) {
+                return fail(ErrorCode::UnknownLabelOrSymbol,
+                            "unknown label or constant '" + op.text + "'",
+                            program, inst.line, op.column, static_cast<std::int64_t>(pc));
+            }
+            if (op.type == Operand::Type::Memory && !op.text.empty() &&
+                !isRegisterName(op.text) && !program.symbols.count(op.text)) {
+                return fail(ErrorCode::UnknownLabelOrSymbol,
+                            "unknown memory constant '" + op.text + "'",
+                            program, inst.line, op.column, static_cast<std::int64_t>(pc));
+            }
+            if (op.type == Operand::Type::Memory && isRegisterName(op.text)) {
+                std::size_t index = 0;
+                bool outOfRange = false;
+                for (std::size_t i = 1; i < op.text.size(); ++i) {
+                    const unsigned digit = static_cast<unsigned>(op.text[i] - '0');
+                    if (index > (kRegisterCount - digit) / 10) {
+                        outOfRange = true;
+                        break;
+                    }
+                    index = index * 10 + digit;
+                    if (index >= kRegisterCount) {
+                        outOfRange = true;
+                        break;
+                    }
+                }
+                if (outOfRange) {
+                    return fail(ErrorCode::RegisterOutOfRange,
+                                "register memory index out of range: " + op.text,
+                                program, inst.line, op.column, static_cast<std::int64_t>(pc));
+                }
+            }
         }
 
         // V3: operand kinds
@@ -168,6 +215,53 @@ VerifierResult Verifier::verify(const Program& program, ImportResolver importHoo
         if (inst.opcode == Opcode::Store && inst.operands[1].type != Operand::Type::Memory) {
             return fail(ErrorCode::InvalidOperandType, "STORE expects memory operand",
                         program, inst.line, inst.operands[1].column, static_cast<std::int64_t>(pc));
+        }
+        bool badObjectOperands = false;
+        switch (inst.opcode) {
+            case Opcode::New:
+                badObjectOperands = !isRegister(inst.operands[0]) ||
+                    !isValueOperand(inst.operands[1]);
+                break;
+            case Opcode::NewArr:
+                badObjectOperands = !isRegister(inst.operands[0]) ||
+                    !isValueOperand(inst.operands[1]);
+                break;
+            case Opcode::GetF:
+            case Opcode::AGet:
+                badObjectOperands = !isRegister(inst.operands[0]) ||
+                    !isValueOperand(inst.operands[1]) || !isValueOperand(inst.operands[2]);
+                break;
+            case Opcode::PutF:
+            case Opcode::ASet:
+                badObjectOperands = !isValueOperand(inst.operands[0]) ||
+                    !isValueOperand(inst.operands[1]) || !isValueOperand(inst.operands[2]);
+                break;
+            case Opcode::Len:
+            case Opcode::InstanceOf:
+                badObjectOperands = !isRegister(inst.operands[0]) ||
+                    !isValueOperand(inst.operands[1]);
+                if (inst.opcode == Opcode::InstanceOf) {
+                    badObjectOperands = badObjectOperands || !isValueOperand(inst.operands[2]);
+                }
+                break;
+            case Opcode::CheckCast:
+                badObjectOperands = !isValueOperand(inst.operands[0]) ||
+                    !isValueOperand(inst.operands[1]);
+                break;
+            default:
+                break;
+        }
+        if (badObjectOperands) {
+            return fail(ErrorCode::InvalidOperandType,
+                        "invalid object instruction operands for " + opcodeName(inst.opcode),
+                        program, inst.line, inst.column, static_cast<std::int64_t>(pc));
+        }
+        if (inst.opcode == Opcode::Enter &&
+            inst.operands[0].type == Operand::Type::Immediate &&
+            inst.operands[0].value < 0) {
+            return fail(ErrorCode::InvalidFrameSize, "ENTER local count must be non-negative",
+                        program, inst.line, inst.operands[0].column,
+                        static_cast<std::int64_t>(pc));
         }
 
         // V2: branch / CALL target exists
@@ -204,8 +298,8 @@ VerifierResult Verifier::verify(const Program& program, ImportResolver importHoo
         }
     }
 
-    std::uint64_t liveMask = 0;
-    std::uint64_t refBits = 0;
+    constexpr std::uint64_t kConservativeRegisterMask =
+        (1ULL << kRegisterCount) - 1;
     while (!worklist.empty()) {
         CfgState st = worklist.front();
         worklist.pop();
@@ -222,52 +316,6 @@ VerifierResult Verifier::verify(const Program& program, ImportResolver importHoo
         seenFrameDepth[st.pc] = st.frameDepth;
 
         const Instruction& inst = program.instructions[st.pc];
-        for (const Operand& op : inst.operands) {
-            if (op.type == Operand::Type::Register && op.value >= 0 &&
-                static_cast<std::size_t>(op.value) < kRegisterCount) {
-                liveMask |= (1ULL << static_cast<unsigned>(op.value));
-            }
-        }
-        // Conservative reference tracking: NEW/NEWARR/GETF/AGET/LOAD/POP mark dst as potential ref;
-        // arithmetic/bitwise/CMP/LEN/INSTANCEOF mark dst as integer.
-        if (!inst.operands.empty() && isRegister(inst.operands[0])) {
-            const std::uint64_t dstBit = (1ULL << static_cast<unsigned>(inst.operands[0].value));
-            switch (inst.opcode) {
-                case Opcode::New:
-                case Opcode::NewArr:
-                case Opcode::GetF:
-                case Opcode::AGet:
-                case Opcode::Load:
-                case Opcode::Pop:
-                    refBits |= dstBit;
-                    break;
-                case Opcode::Mov:
-                    if (inst.operands.size() > 1 && isRegister(inst.operands[1]) &&
-                        (refBits & (1ULL << static_cast<unsigned>(inst.operands[1].value))) != 0) {
-                        refBits |= dstBit;
-                    } else {
-                        refBits &= ~dstBit;
-                    }
-                    break;
-                case Opcode::Add:
-                case Opcode::Sub:
-                case Opcode::Mul:
-                case Opcode::Div:
-                case Opcode::Mod:
-                case Opcode::And:
-                case Opcode::Or:
-                case Opcode::Xor:
-                case Opcode::Not:
-                case Opcode::Input:
-                case Opcode::Len:
-                case Opcode::InstanceOf:
-                    refBits &= ~dstBit;
-                    break;
-                default:
-                    break;
-            }
-        }
-
         if (inst.opcode == Opcode::Ret) {
             if (st.callDepth <= 0) {
                 return fail(ErrorCode::CfgCallDepthError, "RET without matching CALL on path",
@@ -297,13 +345,15 @@ VerifierResult Verifier::verify(const Program& program, ImportResolver importHoo
         if (inst.opcode == Opcode::Call || inst.opcode == Opcode::CallIndirect ||
             inst.opcode == Opcode::Gc || inst.opcode == Opcode::New ||
             inst.opcode == Opcode::NewArr) {
-            result.stackMaps[st.pc] = StackMapEntry{st.pc, liveMask, liveMask & refBits, false};
+            result.stackMaps[st.pc] = StackMapEntry{
+                st.pc, kConservativeRegisterMask, kConservativeRegisterMask, false};
         }
 
         if (isBranchOpcode(inst.opcode)) {
             const std::size_t targetPc = program.labels.at(inst.operands[0].text);
             if (targetPc <= st.pc) {
-                result.stackMaps[st.pc] = StackMapEntry{st.pc, liveMask, liveMask & refBits, true};
+                result.stackMaps[st.pc] = StackMapEntry{
+                    st.pc, kConservativeRegisterMask, kConservativeRegisterMask, true};
             }
             worklist.push({targetPc, st.callDepth, nextFrame});
             if (inst.opcode != Opcode::Jump && st.pc + 1 < program.instructions.size()) {

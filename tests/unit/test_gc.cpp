@@ -3,6 +3,7 @@
 #include "core/interpreter.hpp"
 #include "core/verifier.hpp"
 #include "runtime/vm_state.hpp"
+#include "runtime/stack.hpp"
 #include "tools/profiler.hpp"
 
 #include <cassert>
@@ -61,6 +62,77 @@ int main() {
             caught = (e.code() == vm::ErrorCode::MissingStackMap);
         }
         assert(caught);
+    }
+
+    // 4. Data-stack and local-slot references are roots, then reclaimed after removal.
+    {
+        vm::Heap heap(512);
+        vm::ObjectRegistry registry;
+        const auto classId = registry.registerClass(vm::ClassMeta{.name = "Rooted"});
+        vm::ObjectHeader* stackRoot = registry.allocateInstance(heap, classId);
+        vm::ObjectHeader* localRoot = registry.allocateInstance(heap, classId);
+        vm::VmState state;
+        vm::HandleTable handles;
+        vm::FrameStack frames;
+        vm::Stack dataStack;
+        vm::StackMapTable maps;
+        maps.emplace(3, vm::StackMapEntry{3, 0, 0, false});
+        vm::GarbageCollector gc;
+
+        dataStack.push(reinterpret_cast<std::int64_t>(stackRoot));
+        frames.enter(0, "root_test", 1);
+        frames.setLocal(0, reinterpret_cast<std::int64_t>(localRoot));
+        assert(gc.collect(heap, registry, state, maps, 3, handles, frames, dataStack) == 0);
+        assert(registry.isLiveObject(reinterpret_cast<std::int64_t>(stackRoot)));
+        assert(registry.isLiveObject(reinterpret_cast<std::int64_t>(localRoot)));
+
+        dataStack.pop();
+        frames.leave();
+        assert(gc.collect(heap, registry, state, maps, 3, handles, frames, dataStack) == 2);
+        assert(heap.stats().usedBytes == 0);
+    }
+
+    // 5. Registers are conservatively scanned even when refMask is incomplete.
+    {
+        vm::Heap heap(256);
+        vm::ObjectRegistry registry;
+        const auto classId = registry.registerClass(vm::ClassMeta{.name = "RegisterRoot"});
+        vm::ObjectHeader* root = registry.allocateInstance(heap, classId);
+        vm::VmState state;
+        state.r(7) = reinterpret_cast<std::int64_t>(root);
+        vm::HandleTable handles;
+        vm::FrameStack frames;
+        vm::Stack dataStack;
+        vm::StackMapTable maps;
+        maps.emplace(1, vm::StackMapEntry{1, 0, 0, false});
+        vm::GarbageCollector gc;
+        assert(gc.collect(heap, registry, state, maps, 1, handles, frames, dataStack) == 0);
+        assert(registry.isLiveObject(state.r(7)));
+    }
+
+    // 6. A step-triggered collection waits for the next verified safepoint.
+    {
+        vm::Program prog = vm::Assembler::assembleText(
+            ".class Box\n"
+            "    .field value\n"
+            ".endclass\n"
+            ".entry main\n"
+            "main:\n"
+            "    NEW r0, 0\n"
+            "    MOV r0, 0\n"
+            "    NEW r1, 0\n"
+            "    HALT\n");
+        vm::Verifier::verifyOrThrow(prog);
+        vm::VmState state;
+        vm::Interpreter vm(state);
+        vm.setAutoGc(false);
+        vm.setGcAfterSteps(2);
+        vm.run(prog);
+
+        assert(vm.gc().stats().collections == 1);
+        assert(vm.gc().stats().reclaimedObjects == 1);
+        assert(vm.heap().stats().objectCount == 1);
+        assert(state.r(1) != 0);
     }
 
     return 0;

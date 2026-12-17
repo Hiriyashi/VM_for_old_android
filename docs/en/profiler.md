@@ -1,7 +1,7 @@
 # CustomVM Profiler
 
 Exposed via `--profile` (sampling, default 1 ms) and `--profile=instrument` (deterministic counters). Use `--profile-out <file>` to write JSON, and `--profile-deterministic` to omit wall-clock timing fields for byte-identical JSON output.
-Disabled overhead is tested in `test_profiler` within a 25% wall-time tolerance (skipped if timer resolution is `< 1 ms`).
+Profiler correctness and deterministic output are covered by `test_profiler`. Wall-clock overhead is intentionally not gated by a unit-test threshold because timings vary by host; use `vm_bench` for performance measurements.
 
 ## Build-Time & Runtime Disable
 

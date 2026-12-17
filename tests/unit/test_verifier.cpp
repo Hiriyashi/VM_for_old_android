@@ -64,6 +64,21 @@ int main() {
         assert(!res.error->file.empty());
     }
 
+    // Object operand shapes, frame sizes, and register-indirect memory are checked too.
+    {
+        const std::vector<std::pair<std::string, vm::ErrorCode>> badOperands = {
+            {"NEW r0, 0\nGETF 1, r0, 0\nHALT\n", vm::ErrorCode::InvalidOperandType},
+            {"ENTER -1\nHALT\n", vm::ErrorCode::InvalidFrameSize},
+            {"LOAD r0, [r20]\nHALT\n", vm::ErrorCode::RegisterOutOfRange},
+        };
+        for (const auto& [text, expected] : badOperands) {
+            const vm::VerifierResult checked = vm::Verifier::verify(vm::Loader::parseText(text));
+            assert(!checked.ok);
+            assert(checked.error.has_value());
+            assert(checked.error->code == expected);
+        }
+    }
+
     // 3. Unreachable code produces warning (not error) with W1001/W1002
     {
         vm::Program p1 = vm::Loader::loadFromFile(SOURCE_DIR "/tests/programs/bad/unreachable_after_halt.vm");

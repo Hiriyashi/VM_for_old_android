@@ -5,6 +5,7 @@
 #include "runtime/frame.hpp"
 #include "runtime/heap.hpp"
 #include "runtime/object_model.hpp"
+#include "runtime/stack.hpp"
 #include "runtime/vm_state.hpp"
 
 #include <cstddef>
@@ -27,6 +28,7 @@ public:
     std::size_t collect(Heap& heap, ObjectRegistry& registry, const VmState& state,
                         const StackMapTable& stackMaps, std::size_t currentPc,
                         const HandleTable& handles, const FrameStack& frames,
+                        const Stack& dataStack,
                         IProfileHook* profiler = nullptr);
 
     [[nodiscard]] const GcStats& stats() const noexcept { return stats_; }

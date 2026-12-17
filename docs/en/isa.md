@@ -41,14 +41,17 @@ Registers are `r0` through `r15`. Memory contains 4096 signed 64-bit cells, inde
 
 Division and modulo require a nonzero divisor. Out-of-range registers and memory addresses, unknown labels, and invalid input are reported as VM errors.
 
-`CALL`/`RET` use a call stack separate from the data stack used by `PUSH`/`POP`.
-A `RET` without a matching `CALL` is an error. Functions use ordinary labels
-and return values through registers (for example, `r0`); there are no automatic
-local-variable frames or calling-convention restrictions yet.
+`CALL`/`CALLI`/`RET` use a call stack separate from the data stack used by
+`PUSH`/`POP`. `ENTER`/`LEAVE` manage a third structure: activation frames with
+zero-initialized local slots, inspectable by the debugger. A `RET` without a
+matching call is an error. Arguments and results are conventionally passed in
+registers (return value in `r0`); the convention is documented in [abi.md](abi.md).
 
 `vm_exec --trace program.vm` prints each instruction before execution, with its
 program counter, source line, all register values, and comparison flags.
 `vm_exec --assemble input.asm [output.asm]` validates and emits canonical
 assembly. `vm_exec --disassemble program.vm` emits the same canonical listing.
 The loader's source assembly is the current program representation; binary
-bytecode encoding is not implemented.
+bytecode encoding is not implemented. Strings can be interned by the runtime
+object registry, but no string literal or string-construction instruction is
+currently exposed in the ISA.

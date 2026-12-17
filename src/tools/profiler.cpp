@@ -34,7 +34,7 @@ void Profiler::onStart(const std::string& entryLabel) {
     lastSampleTime_ = now;
     stats_[entryLabel].label = entryLabel;
     stats_[entryLabel].callCount = 1;
-    stack_.push_back(ActiveFrame{entryLabel, now});
+    stack_.push_back(ActiveFrame{entryLabel, now, 0});
 }
 
 void Profiler::onCall(std::size_t targetPc, const std::string& label) {
@@ -45,7 +45,7 @@ void Profiler::onCall(std::size_t targetPc, const std::string& label) {
     const auto now = std::chrono::steady_clock::now();
     stats_[label].label = label;
     ++stats_[label].callCount;
-    stack_.push_back(ActiveFrame{label, now});
+    stack_.push_back(ActiveFrame{label, now, 0});
 }
 
 void Profiler::onReturn() {
@@ -58,7 +58,8 @@ void Profiler::onReturn() {
     const auto elapsed = static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(now - top.enterTime).count());
     stats_[top.label].inclusiveNs += elapsed;
-    stats_[top.label].selfNs += elapsed;
+    stats_[top.label].selfNs += elapsed >= top.childTimeNs ? elapsed - top.childTimeNs : 0;
+    if (!stack_.empty()) stack_.back().childTimeNs += elapsed;
 }
 
 void Profiler::onStep(std::size_t pc) {
@@ -91,7 +92,8 @@ void Profiler::onHalt() {
         const auto elapsed = static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(now - top.enterTime).count());
         stats_[top.label].inclusiveNs += elapsed;
-        stats_[top.label].selfNs += elapsed;
+        stats_[top.label].selfNs += elapsed >= top.childTimeNs ? elapsed - top.childTimeNs : 0;
+        if (!stack_.empty()) stack_.back().childTimeNs += elapsed;
     }
 }
 

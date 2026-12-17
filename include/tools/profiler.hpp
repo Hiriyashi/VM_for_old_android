@@ -48,6 +48,7 @@ private:
     struct ActiveFrame {
         std::string label;
         std::chrono::steady_clock::time_point enterTime;
+        std::uint64_t childTimeNs = 0;
     };
 
     const Program& program_;

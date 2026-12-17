@@ -46,6 +46,8 @@ int main() {
         for (const auto& [pc, entry] : p1.getStackMaps()) {
             (void)pc;
             assert((entry.refMask & ~entry.liveRegisterMask) == 0);
+            assert(entry.liveRegisterMask == 0xffff);
+            assert(entry.refMask == 0xffff);
         }
     }
 
@@ -66,6 +68,8 @@ int main() {
         for (const auto& [pc, entry] : maps) {
             (void)pc;
             assert((entry.refMask & ~entry.liveRegisterMask) == 0);
+            assert(entry.liveRegisterMask == 0xffff);
+            assert(entry.refMask == 0xffff);
             if (entry.refMask != 0) hasNonZeroRef = true;
         }
         assert(hasNonZeroRef);

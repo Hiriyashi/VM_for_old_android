@@ -16,6 +16,7 @@ public:
     void clear() noexcept;
     [[nodiscard]] bool empty() const noexcept;
     [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] const std::vector<std::int64_t>& values() const noexcept { return values_; }
 private:
     std::vector<std::int64_t> values_;
 };

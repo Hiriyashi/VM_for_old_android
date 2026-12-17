@@ -40,7 +40,16 @@ int main() {
         assert(s1->length == 5);
     }
 
-    // 4. NullReference, IndexOutOfBounds, ClassCast errors
+    // 4. Clearing a registry resets class IDs for a fresh VM execution.
+    {
+        vm::ObjectRegistry reg;
+        assert(reg.registerClass(vm::ClassMeta{.name = "BeforeReset"}) == 0);
+        reg.clear();
+        assert(reg.registerClass(vm::ClassMeta{.name = "AfterReset"}) == 0);
+        assert(reg.findClassByName("BeforeReset") == nullptr);
+    }
+
+    // 5. NullReference, IndexOutOfBounds, ClassCast errors
     {
         vm::Program nullProg = vm::Assembler::assembleText("MOV r0, 0\nLEN r1, r0\nHALT\n");
         vm::VmState s1;
