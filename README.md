@@ -1,6 +1,8 @@
 # CustomVM
 
 CustomVM is an extensible, register-based C++20 virtual machine.
+Documentation is available here:
+[English](docs/en/index.md) | [Русский](docs/ru/index.md).
 
 ## Build & Test
 
@@ -34,9 +36,6 @@ WVM_TRACE=1 ./build/vm_exec tests/programs/fib.vm
 ./build/vm_exec --disassemble examples/functions.vm
 ./build/vm_bench 5 bench/results
 ```
-
-Documentation is organized by language:
-[English](docs/en/index.md) | [Русский](docs/ru/index.md).
 
 ## Branch Workflow
 
