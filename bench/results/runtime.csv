@@ -1,0 +1,4 @@
+workload,iterations,ns_per_run,build_type
+loop_10000,5,7097440,Debug
+recursive_fib_18,5,9297614,Debug
+heap_gc_25000,5,73668520,Debug

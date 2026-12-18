@@ -1,0 +1,19 @@
+.class Node
+    .field value
+    .field next ref
+.endclass
+
+.entry main
+.text
+main:
+    NEW r0, 0
+    PUTF r0, 0, 10
+    NEW r1, 0
+    PUTF r1, 0, 20
+    PUTF r0, 1, r1
+    GETF r2, r0, 0
+    PRINT r2
+    MOV r0, 0
+    MOV r1, 0
+    GC
+    HALT

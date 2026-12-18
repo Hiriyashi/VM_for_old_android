@@ -1,0 +1,59 @@
+.entry main
+
+; Interactive integer calculator.
+; Select 0 to exit, or 1 add, 2 subtract, 3 multiply, 4 divide.
+main:
+    PRINT 0
+    PRINT 1
+    PRINT 2
+    PRINT 3
+    PRINT 4
+    INPUT r3
+    CMP r3, 0
+    JZ done
+    INPUT r1
+    INPUT r2
+
+    CMP r3, 1
+    JZ add
+    CMP r3, 2
+    JZ subtract
+    CMP r3, 3
+    JZ multiply
+    CMP r3, 4
+    JZ divide
+    PRINT -999
+    JMP main
+
+add:
+    MOV r0, r1
+    ADD r0, r2
+    PRINT r0
+    JMP main
+
+subtract:
+    MOV r0, r1
+    SUB r0, r2
+    PRINT r0
+    JMP main
+
+multiply:
+    MOV r0, r1
+    MUL r0, r2
+    PRINT r0
+    JMP main
+
+divide:
+    CMP r2, 0
+    JZ division_by_zero
+    MOV r0, r1
+    DIV r0, r2
+    PRINT r0
+    JMP main
+
+division_by_zero:
+    PRINT -999
+    JMP main
+
+done:
+    HALT

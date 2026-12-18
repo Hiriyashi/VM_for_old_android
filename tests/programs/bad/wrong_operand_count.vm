@@ -1,0 +1,4 @@
+.entry start
+start:
+    MOV r0
+    HALT

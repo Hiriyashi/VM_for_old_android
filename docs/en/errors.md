@@ -24,6 +24,10 @@ All VM errors throw `vm::VmError` (derived from `std::runtime_error`) carrying `
 | `E2003` | `RegisterOutOfRange` | Register index outside `r0..r15` |
 | `E2004` | `UnknownLabelOrSymbol` | Reference to undefined label, `.word` symbol, or invalid `.entry` |
 | `E2005` | `EmptyProgram` | Program contains no executable instructions |
+| `E2006` | `InvalidFrameSize` | Negative or out-of-range frame local count |
+| `E2007` | `UndefinedWord` | `.word` constant used before its declaration |
+| `E2008` | `CfgCallDepthError` | `RET` without matching `CALL` on reachable CFG path |
+| `E2009` | `CfgFrameDepthError` | `LEAVE` without matching `ENTER` or unclosed frame at `HALT` |
 
 ## E3xxx — Runtime and Interpreter Errors
 
@@ -38,3 +42,21 @@ All VM errors throw `vm::VmError` (derived from `std::runtime_error`) carrying `
 | `E3007` | `StackOverflow` | Call stack (`> 4096`) or data stack (`> 65536`) depth exceeded |
 | `E3008` | `ReturnWithoutCall` | `RET` executed with an empty call stack |
 | `E3009` | `InstructionLimitExceeded` | Execution exceeded maximum step limit (`10,000,000`) |
+| `E3010` | `LeaveWithoutEnter` | `LEAVE` executed with no active frame |
+
+## E4xxx — Heap, Object Model, and GC Errors
+
+| Code | Name | Description |
+|---|---|---|
+| `E4001` | `OutOfMemory` | Heap arena exhausted |
+| `E4002` | `NullReference` | Null or freed object reference dereference |
+| `E4003` | `IndexOutOfBounds` | Array or field index outside valid bounds |
+| `E4004` | `ClassCast` | Invalid `CHECKCAST` or unknown class id |
+| `E4005` | `MissingStackMap` | GC triggered at a PC without a verified `StackMapEntry` |
+
+## W1xxx — Verifier Warnings
+
+| Code | Name | Description |
+|---|---|---|
+| `W1001` | `UnreachableAfterHalt` | Unreachable instruction following `HALT` |
+| `W1002` | `UnreachableAfterJump` | Unreachable instruction following `JMP` or dead block |

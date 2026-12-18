@@ -28,6 +28,10 @@ enum class ErrorCode {
     RegisterOutOfRange = 2003,
     UnknownLabelOrSymbol = 2004,
     EmptyProgram = 2005,
+    InvalidFrameSize = 2006,
+    UndefinedWord = 2007,
+    CfgCallDepthError = 2008,
+    CfgFrameDepthError = 2009,
 
     // Runtime / Interpreter (E3xxx)
     PcOutOfRange = 3001,
@@ -38,7 +42,15 @@ enum class ErrorCode {
     StackUnderflow = 3006,
     StackOverflow = 3007,
     ReturnWithoutCall = 3008,
-    InstructionLimitExceeded = 3009
+    InstructionLimitExceeded = 3009,
+    LeaveWithoutEnter = 3010,
+
+    // Heap / Object Model / GC (E4xxx)
+    OutOfMemory = 4001,
+    NullReference = 4002,
+    IndexOutOfBounds = 4003,
+    ClassCast = 4004,
+    MissingStackMap = 4005
 };
 
 struct ErrorInfo {

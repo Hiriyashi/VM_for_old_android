@@ -24,7 +24,13 @@ Opcode opcodeFromName(const std::string& input) {
         {"JG", Opcode::JumpIfGreater}, {"JGE", Opcode::JumpIfGreaterOrEqual},
         {"LOAD", Opcode::Load}, {"STORE", Opcode::Store}, {"INPUT", Opcode::Input},
         {"PRINT", Opcode::Print}, {"PUSH", Opcode::Push}, {"POP", Opcode::Pop},
-        {"CALL", Opcode::Call}, {"RET", Opcode::Ret}
+        {"CALL", Opcode::Call}, {"CALLI", Opcode::CallIndirect}, {"RET", Opcode::Ret},
+        {"ENTER", Opcode::Enter}, {"LEAVE", Opcode::Leave},
+        {"NEW", Opcode::New}, {"NEWARR", Opcode::NewArr},
+        {"GETF", Opcode::GetF}, {"PUTF", Opcode::PutF},
+        {"AGET", Opcode::AGet}, {"ASET", Opcode::ASet},
+        {"LEN", Opcode::Len}, {"INSTANCEOF", Opcode::InstanceOf},
+        {"CHECKCAST", Opcode::CheckCast}, {"GC", Opcode::Gc}
     };
     auto it = opcodes.find(name);
     if (it == opcodes.end()) {
@@ -62,7 +68,20 @@ std::string opcodeName(Opcode opcode) {
         case Opcode::Push: return "PUSH";
         case Opcode::Pop: return "POP";
         case Opcode::Call: return "CALL";
+        case Opcode::CallIndirect: return "CALLI";
         case Opcode::Ret: return "RET";
+        case Opcode::Enter: return "ENTER";
+        case Opcode::Leave: return "LEAVE";
+        case Opcode::New: return "NEW";
+        case Opcode::NewArr: return "NEWARR";
+        case Opcode::GetF: return "GETF";
+        case Opcode::PutF: return "PUTF";
+        case Opcode::AGet: return "AGET";
+        case Opcode::ASet: return "ASET";
+        case Opcode::Len: return "LEN";
+        case Opcode::InstanceOf: return "INSTANCEOF";
+        case Opcode::CheckCast: return "CHECKCAST";
+        case Opcode::Gc: return "GC";
     }
     return "UNKNOWN";
 }

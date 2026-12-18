@@ -1,0 +1,21 @@
+.class Box
+    .field val
+.endclass
+
+.entry main
+.text
+main:
+    NEW r0, 0
+    PUTF r0, 0, 42
+    MOV r1, 5
+loop:
+    NEW r2, 0
+    PUTF r2, 0, r1
+    MOV r2, 0
+    GC
+    SUB r1, 1
+    CMP r1, 0
+    JG loop
+    GETF r3, r0, 0
+    PRINT r3
+    HALT

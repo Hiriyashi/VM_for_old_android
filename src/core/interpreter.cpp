@@ -67,8 +67,10 @@ std::int64_t checkedMul(std::int64_t left, std::int64_t right) {
 
 } // namespace
 
-Interpreter::Interpreter(VmState& state, std::istream& input, std::ostream& output, ITraceSink* tracer)
-    : state_(state), input_(input), output_(output), tracer_(tracer) {}
+Interpreter::Interpreter(VmState& state, std::istream& input, std::ostream& output,
+                         ITraceSink* tracer, IDebugHook* debugger, IProfileHook* profiler)
+    : state_(state), input_(input), output_(output), tracer_(tracer),
+      debugger_(debugger), profiler_(profiler) {}
 
 std::size_t Interpreter::registerIndex(const Operand& operand) const {
     if (operand.type != Operand::Type::Register) {
@@ -170,6 +172,13 @@ void Interpreter::run(Program& program) {
     steps_ = 0;
     callStack_.clear();
     stack_.clear();
+    frames_.clear();
+    heap_.reset();
+    handles_.clear();
+    objects_.clear();
+    for (const auto& cls : program.classes) {
+        objects_.registerClass(cls);
+    }
     state_.halted = false;
     state_.pc = 0;
     state_.symbols = program.symbols;
@@ -189,7 +198,14 @@ void Interpreter::run(Program& program) {
         state_.pc = static_cast<std::int64_t>(it->second);
     }
 
+#ifndef WVM_NO_PROFILER
+    if (profiler_) {
+        profiler_->onStart(program.entryLabel.empty() ? "<entry>" : program.entryLabel);
+    }
+#endif
+
     const std::size_t limit = 10'000'000;
+    bool gcAfterTriggered = false;
     while (!state_.halted) {
         if (state_.pc < 0 || state_.pc >= static_cast<std::int64_t>(program.instructions.size())) {
             throw VmError(ErrorInfo{
@@ -222,7 +238,27 @@ void Interpreter::run(Program& program) {
             });
         }
 
+        if (debugger_) {
+            if (!debugger_->beforeInstruction(instructionPc, instruction, program,
+                                              state_, frames_, heap_.stats(), callStack_)) {
+                state_.halted = true;
+                break;
+            }
+        }
+#ifndef WVM_NO_PROFILER
+        if (profiler_) profiler_->onStep(static_cast<std::size_t>(instructionPc));
+#endif
         if (tracer_) tracer_->trace(instructionPc, instruction, state_);
+        const bool gcAfterDue = gcAfterSteps_.has_value() &&
+                                !gcAfterTriggered && steps_ > *gcAfterSteps_;
+        const bool gcAfterSafepoint = gcAfterDue &&
+                                      program.stackMaps.contains(static_cast<std::size_t>(instructionPc));
+        const bool gcAtRequestedPc = gcAtPc_.has_value() && *gcAtPc_ == instructionPc;
+        if ((gcAtRequestedPc || gcAfterSafepoint) && instruction.opcode != Opcode::Gc) {
+            gc_.collect(heap_, objects_, state_, program.stackMaps,
+                        static_cast<std::size_t>(instructionPc), handles_, frames_, stack_, profiler_);
+            if (gcAfterSafepoint) gcAfterTriggered = true;
+        }
         ++state_.pc;
         try {
             switch (instruction.opcode) {
@@ -230,6 +266,11 @@ void Interpreter::run(Program& program) {
                     break;
                 case Opcode::Halt:
                     state_.halted = true;
+                    if (tracer_) tracer_->onHalt();
+                    if (debugger_) debugger_->onHalt();
+#ifndef WVM_NO_PROFILER
+                    if (profiler_) profiler_->onHalt();
+#endif
                     break;
                 case Opcode::Mov: {
                     expect(instruction, 2);
@@ -367,7 +408,33 @@ void Interpreter::run(Program& program) {
                         throw VmError(ErrorCode::StackOverflow, "call stack overflow");
                     }
                     callStack_.push_back(CallFrame{state_.pc, target.text});
+#ifndef WVM_NO_PROFILER
+                    if (profiler_) profiler_->onCall(it->second, target.text);
+#endif
                     state_.pc = static_cast<std::int64_t>(it->second);
+                    break;
+                }
+                case Opcode::CallIndirect: {
+                    expect(instruction, 1);
+                    const std::size_t regIdx = registerIndex(instruction.operands[0]);
+                    const std::int64_t targetPc = state_.r(regIdx);
+                    if (targetPc < 0 ||
+                        static_cast<std::size_t>(targetPc) >= program.instructions.size()) {
+                        throw VmError(ErrorCode::PcOutOfRange,
+                                      "CALLI target PC out of range: " + std::to_string(targetPc));
+                    }
+                    if (callStack_.size() >= kMaxCallDepth) {
+                        throw VmError(ErrorCode::StackOverflow, "call stack overflow");
+                    }
+                    std::string targetLabel = findEnclosingLabel(program, static_cast<std::size_t>(targetPc));
+                    if (targetLabel.empty()) {
+                        targetLabel = "pc:" + std::to_string(targetPc);
+                    }
+                    callStack_.push_back(CallFrame{state_.pc, targetLabel});
+#ifndef WVM_NO_PROFILER
+                    if (profiler_) profiler_->onCall(static_cast<std::size_t>(targetPc), targetLabel);
+#endif
+                    state_.pc = targetPc;
                     break;
                 }
                 case Opcode::Ret:
@@ -377,10 +444,139 @@ void Interpreter::run(Program& program) {
                     }
                     state_.pc = callStack_.back().returnPc;
                     callStack_.pop_back();
+#ifndef WVM_NO_PROFILER
+                    if (profiler_) profiler_->onReturn();
+#endif
+                    break;
+                case Opcode::Enter: {
+                    expect(instruction, 1);
+                    const std::int64_t localCount = value(instruction.operands[0], program);
+                    if (localCount < 0 || static_cast<std::size_t>(localCount) > FrameStack::kMaxLocals) {
+                        throw VmError(ErrorCode::InvalidFrameSize,
+                                      "invalid frame local count: " + std::to_string(localCount));
+                    }
+                    frames_.enter(instructionPc, currentFunc, static_cast<std::size_t>(localCount));
+                    break;
+                }
+                case Opcode::Leave:
+                    expect(instruction, 0);
+                    frames_.leave();
                     break;
                 case Opcode::Pop: {
                     expect(instruction, 1);
                     state_.r(registerIndex(instruction.operands[0])) = stack_.pop();
+                    break;
+                }
+                case Opcode::New: {
+                    expect(instruction, 2);
+                    const std::size_t dst = registerIndex(instruction.operands[0]);
+                    const std::int64_t cid = value(instruction.operands[1], program);
+                    ObjectHeader* obj = objects_.allocateInstance(heap_, static_cast<std::uint32_t>(cid));
+                    state_.r(dst) = reinterpret_cast<std::int64_t>(obj);
+                    break;
+                }
+                case Opcode::NewArr: {
+                    expect(instruction, 2);
+                    const std::size_t dst = registerIndex(instruction.operands[0]);
+                    const std::int64_t len = value(instruction.operands[1], program);
+                    if (len < 0) {
+                        throw VmError(ErrorCode::IndexOutOfBounds, "negative array length");
+                    }
+                    ObjectHeader* arr = objects_.allocateArray(heap_, static_cast<std::size_t>(len));
+                    state_.r(dst) = reinterpret_cast<std::int64_t>(arr);
+                    break;
+                }
+                case Opcode::GetF: {
+                    expect(instruction, 3);
+                    const std::size_t dst = registerIndex(instruction.operands[0]);
+                    const std::int64_t ref = value(instruction.operands[1], program);
+                    const std::int64_t fid = value(instruction.operands[2], program);
+                    ObjectHeader* hdr = objects_.asObject(ref);
+                    if (fid < 0 || static_cast<std::size_t>(fid) >= hdr->length) {
+                        throw VmError(ErrorCode::IndexOutOfBounds, "field index out of range");
+                    }
+                    state_.r(dst) = hdr->slots()[static_cast<std::size_t>(fid)];
+                    break;
+                }
+                case Opcode::PutF: {
+                    expect(instruction, 3);
+                    const std::int64_t ref = value(instruction.operands[0], program);
+                    const std::int64_t fid = value(instruction.operands[1], program);
+                    const std::int64_t val = value(instruction.operands[2], program);
+                    ObjectHeader* hdr = objects_.asObject(ref);
+                    if (fid < 0 || static_cast<std::size_t>(fid) >= hdr->length) {
+                        throw VmError(ErrorCode::IndexOutOfBounds, "field index out of range");
+                    }
+                    hdr->slots()[static_cast<std::size_t>(fid)] = val;
+                    GarbageCollector::writeBarrier(hdr, val);
+                    break;
+                }
+                case Opcode::AGet: {
+                    expect(instruction, 3);
+                    const std::size_t dst = registerIndex(instruction.operands[0]);
+                    const std::int64_t ref = value(instruction.operands[1], program);
+                    const std::int64_t idx = value(instruction.operands[2], program);
+                    ObjectHeader* hdr = objects_.asObject(ref);
+                    if (idx < 0 || static_cast<std::size_t>(idx) >= hdr->length) {
+                        throw VmError(ErrorCode::IndexOutOfBounds, "array index out of bounds");
+                    }
+                    state_.r(dst) = hdr->slots()[static_cast<std::size_t>(idx)];
+                    break;
+                }
+                case Opcode::ASet: {
+                    expect(instruction, 3);
+                    const std::int64_t ref = value(instruction.operands[0], program);
+                    const std::int64_t idx = value(instruction.operands[1], program);
+                    const std::int64_t val = value(instruction.operands[2], program);
+                    ObjectHeader* hdr = objects_.asObject(ref);
+                    if (idx < 0 || static_cast<std::size_t>(idx) >= hdr->length) {
+                        throw VmError(ErrorCode::IndexOutOfBounds, "array index out of bounds");
+                    }
+                    hdr->slots()[static_cast<std::size_t>(idx)] = val;
+                    GarbageCollector::writeBarrier(hdr, val);
+                    break;
+                }
+                case Opcode::Len: {
+                    expect(instruction, 2);
+                    const std::size_t dst = registerIndex(instruction.operands[0]);
+                    const std::int64_t ref = value(instruction.operands[1], program);
+                    ObjectHeader* hdr = objects_.asObject(ref);
+                    state_.r(dst) = static_cast<std::int64_t>(hdr->length);
+                    break;
+                }
+                case Opcode::InstanceOf: {
+                    expect(instruction, 3);
+                    const std::size_t dst = registerIndex(instruction.operands[0]);
+                    const std::int64_t ref = value(instruction.operands[1], program);
+                    const std::int64_t targetCid = value(instruction.operands[2], program);
+                    if (ref == 0) {
+                        state_.r(dst) = 0;
+                    } else {
+                        ObjectHeader* hdr = objects_.asObject(ref);
+                        state_.r(dst) = objects_.isSubclassOf(
+                            hdr->classId, static_cast<std::uint32_t>(targetCid)) ? 1 : 0;
+                    }
+                    break;
+                }
+                case Opcode::CheckCast: {
+                    expect(instruction, 2);
+                    const std::int64_t ref = value(instruction.operands[0], program);
+                    const std::int64_t targetCid = value(instruction.operands[1], program);
+                    if (ref != 0) {
+                        ObjectHeader* hdr = objects_.asObject(ref);
+                        if (!objects_.isSubclassOf(hdr->classId, static_cast<std::uint32_t>(targetCid))) {
+                            throw VmError(ErrorCode::ClassCast,
+                                          "cannot cast class " + std::to_string(hdr->classId) +
+                                          " to " + std::to_string(targetCid));
+                        }
+                    }
+                    break;
+                }
+                case Opcode::Gc: {
+                    expect(instruction, 0);
+                    if (gcAfterSafepoint) gcAfterTriggered = true;
+                    gc_.collect(heap_, objects_, state_, program.stackMaps,
+                                static_cast<std::size_t>(instructionPc), handles_, frames_, stack_, profiler_);
                     break;
                 }
             }
@@ -392,9 +588,12 @@ void Interpreter::run(Program& program) {
             if (!info.pc.has_value()) info.pc = instructionPc;
             if (info.function.empty()) info.function = currentFunc;
             if (info.callStack.empty()) info.callStack = buildCallStackNames(program, instructionPc);
-            throw VmError(std::move(info));
+            VmError enriched(std::move(info));
+            if (tracer_) tracer_->onError(enriched.what());
+            if (debugger_) debugger_->onError(enriched);
+            throw enriched;
         } catch (const std::exception& error) {
-            throw VmError(ErrorInfo{
+            VmError enriched(ErrorInfo{
                 ErrorCode::Unknown,
                 error.what(),
                 program.sourceFile,
@@ -404,6 +603,9 @@ void Interpreter::run(Program& program) {
                 currentFunc,
                 buildCallStackNames(program, instructionPc)
             });
+            if (tracer_) tracer_->onError(enriched.what());
+            if (debugger_) debugger_->onError(enriched);
+            throw enriched;
         }
     }
 }

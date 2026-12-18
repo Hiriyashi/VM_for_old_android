@@ -1,0 +1,5 @@
+# Step through call_chain.vm
+step
+next
+print r0
+continue
